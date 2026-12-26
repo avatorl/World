@@ -1,0 +1,31 @@
+<!-- Build settings: a Windows desktop app (WPF windows plus a Windows Forms tray icon) on .NET 10. -->
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <!-- app.manifest contains the version too. Change both. -->
+    <Version>1.5.0</Version>
+    <PathMap>$(MSBuildProjectDirectory)=World</PathMap>
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
+    <TieredPGO>false</TieredPGO>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <DefaultItemExcludes>$(DefaultItemExcludes);Tests/**;_BACKUP/**;my-news-feed/**</DefaultItemExcludes>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- Microsoft's Edge-based browser control, needed to show the weather chart and the news. Windows 11 already has the browser itself;
+         the old browser control built into .NET cannot run such pages. -->
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4443.33" />
+    <!-- Pages of a connected weather source, if it has any (see README.md). -->
+    <Content Include="page\**" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+  <!-- Both window toolkits use the same names (Application, Color...), so the tray toolkit is only named explicitly. -->
+  <ItemGroup>
+    <Using Remove="System.Windows.Forms" />
+    <Using Remove="System.Drawing" />
+  </ItemGroup>
+</Project>

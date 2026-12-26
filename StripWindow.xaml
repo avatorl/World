@@ -1,0 +1,58 @@
+<!-- The collapsed view: a narrow glass strip at the top of the screen with the date, the time and the weather. -->
+<Window x:Class="World.StripWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="World strip" WindowStyle="None" ResizeMode="NoResize" SizeToContent="WidthAndHeight"
+        Topmost="True" ShowInTaskbar="False" ShowActivated="False" Background="Transparent" Cursor="Hand"
+        FontFamily="Segoe UI Variable Text, Segoe UI" FontSize="{DynamicResource SizeBody}" Foreground="{DynamicResource Text}"
+        MouseLeftButtonDown="Pressed">
+    <WindowChrome.WindowChrome>
+        <WindowChrome CaptionHeight="0" ResizeBorderThickness="0" GlassFrameThickness="-1" CornerRadius="0" />
+    </WindowChrome.WindowChrome>
+    <Window.Resources>
+        <Style x:Key="Part" TargetType="Border">
+            <Setter Property="Background" Value="Transparent" />
+            <Style.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="{DynamicResource Hover}" /></Trigger></Style.Triggers>
+        </Style>
+    </Window.Resources>
+    <Grid Background="{DynamicResource Tint}" Height="{DynamicResource StripHeight}">
+        <Border Background="{DynamicResource Gloss}" IsHitTestVisible="False" />
+        <StackPanel Orientation="Horizontal" >
+            <!-- Left part: a click opens the news. Both parts light up under the mouse to show what a click will hit. -->
+            <Border x:Name="ClockPart" Style="{StaticResource Part}" Padding="12,0,9,0">
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock x:Name="Date" VerticalAlignment="Center" Margin="0,0,8,0" />
+                    <TextBlock x:Name="Time" VerticalAlignment="Center" FontWeight="SemiBold" />
+                </StackPanel>
+            </Border>
+            <!-- Right part: a click opens the weather chart. -->
+            <Border x:Name="WeatherPart" Style="{StaticResource Part}" Padding="0,0,10,0">
+            <Grid>
+            <!-- A cloud stands in for the weather until there is a forecast. -->
+            <TextBlock x:Name="NoWeather" Text="&#xE753;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="{DynamicResource SizeTitle}" VerticalAlignment="Center" Margin="10,0,2,0" />
+            <!-- The weather now and in 3, 6 and 9 hours. WeatherBlock.cs supplies the values. -->
+            <ItemsControl x:Name="Blocks" Focusable="False">
+                <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                        <!-- Everything in one line. WidthOf in WeatherBlock.cs adds up the same sizes and gaps: change both together. -->
+                        <StackPanel Orientation="Horizontal">
+                            <Border Width="1" Background="{DynamicResource Line}" Margin="9,7,8,7" />
+                            <TextBlock Text="{Binding When}" FontSize="{DynamicResource SizeWhen}" Foreground="{DynamicResource Muted}" VerticalAlignment="Center" Margin="0,0,5,0" />
+                            <Viewbox Width="{DynamicResource WeatherIcon}" Height="{DynamicResource WeatherIcon}" Margin="0,0,5,0">
+                                <Canvas Width="24" Height="24">
+                                    <Path Data="{Binding Icon}" Stroke="{DynamicResource Text}" StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" />
+                                </Canvas>
+                            </Viewbox>
+                            <TextBlock Text="{Binding Temperature}" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,7,0" />
+                            <!-- The chance of rain, in blue. -->
+                            <TextBlock Text="{Binding Rain}" Foreground="{DynamicResource Rain}" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            </Grid>
+            </Border>
+        </StackPanel>
+    </Grid>
+</Window>

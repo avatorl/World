@@ -1,0 +1,382 @@
+{#
+  Shared layout: <head>, portal header, nav, help modal, and the JS for
+  Refresh All + keyboard shortcuts + category-star toggle + dropdown close.
+  Pages override blocks: title, active (nav slug), main, scripts.
+#}
+<!DOCTYPE html>
+<html lang="{{ html_lang | default('en') }}">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}Personal news portal{% endblock %}</title>
+    <link rel="stylesheet" href="{{ url_for('static', path='/styles.css') }}?v={{ cache_v }}">
+    <link rel="icon" type="image/svg+xml" href="{{ url_for('static', path='/favicon.svg') }}">
+    <link rel="icon" type="image/png" sizes="32x32" href="{{ url_for('static', path='/favicon-32x32.png') }}">
+    <link rel="apple-touch-icon" sizes="180x180" href="{{ url_for('static', path='/apple-touch-icon.png') }}">
+    <link rel="stylesheet" href="{{ url_for('static', path='/world.css') }}?v={{ cache_v }}">
+    {% block extra_head %}{% endblock %}
+</head>
+<body{% block body_attrs %}{% endblock %}>
+    {% set active = active | default('') %}
+    {% set tab_groups = get_tab_groups() %}
+    {# The number keys follow the order of the tabs. #}
+    {% set tab_sites = tab_groups | map(attribute=1) | sum(start=[]) %}
+    <nav class="site-nav">
+        <div class="nav-brand"><span class="nav-brand-icon">📰</span> MyFeed</div>
+        <div class="nav-links">
+            {% for group, sites in tab_groups %}
+            <div class="nav-group">
+                <span class="nav-group-label">{{ group }}</span>
+                {% for site in sites %}
+                <a href="{{ site.path }}" {% if active == site.slug %}class="active"{% endif %}><span class="feed-icon">{{ site.icon | safe }}</span> {{ site.tab or site.label }}</a>
+                {% endfor %}
+            </div>
+            {% endfor %}
+        </div>
+        <div class="nav-actions">
+            <span class="server-status-dot" id="server-status-dot" title="Server running"></span>
+            <button class="nav-action" id="refresh-all-btn" title="Refresh all feeds">↻ Refresh All</button>
+            <a class="nav-action{% if active == 'log' %} active{% endif %}" href="/log" title="Refresh log">Log</a>
+            <button class="nav-action" id="help-btn" title="Keyboard shortcuts (?)">?</button>
+            <button class="nav-action" id="global-settings-btn" title="Global settings">⚙</button>
+        </div>
+    </nav>
+
+    {% block main %}{% endblock %}
+
+    <!-- Help modal -->
+    <div class="help-overlay" id="help-overlay" hidden>
+        <div class="help-modal" style="max-width:520px">
+            <h2 style="font-size:1rem;margin-bottom:10px">⌨️ Keyboard shortcuts</h2>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:0 18px;font-size:0.78rem">
+                <table class="help-keys">
+                    {% for site in tab_sites[:9] %}
+                    <tr><td><kbd>{{ loop.index }}</kbd></td><td>{{ site.label }}</td></tr>
+                    {% endfor %}
+                </table>
+                <table class="help-keys">
+                    <tr><td><kbd>r</kbd></td><td>Refresh current feed</td></tr>
+                    <tr><td><kbd>[</kbd> / <kbd>]</kbd></td><td>Prev / next card</td></tr>
+                    <tr><td><kbd>+</kbd> / <kbd>-</kbd></td><td>More / less like this, and close card</td></tr>
+                    <tr><td><kbd>h</kbd></td><td>Toggle hidden posts</td></tr>
+                    <tr><td><kbd>n</kbd></td><td>Toggle non-relevant</td></tr>
+                    <tr><td><kbd>m</kbd></td><td>Expand / collapse card</td></tr>
+                    <tr><td><kbd>s</kbd></td><td>Open source link</td></tr>
+                    <tr><td><kbd>l</kbd></td><td>Open audio link</td></tr>
+                    <tr><td><kbd>?</kbd></td><td>Toggle this help</td></tr>
+                    <tr><td><kbd>Esc</kbd></td><td>Close modal</td></tr>
+                </table>
+            </div>
+            <div style="margin-top:12px;font-size:0.76rem;color:var(--dim);display:flex;align-items:center;gap:6px">
+                <span style="display:inline-block;width:3px;height:14px;background:#eab308;border-radius:2px"></span>
+                Yellow line = AI-generated summary
+            </div>
+            <button class="close-btn" id="help-close">Close</button>
+        </div>
+    </div>
+
+    <!-- Global settings modal -->
+    <div class="help-overlay" id="global-settings-overlay" hidden>
+        <div class="help-modal gs-modal">
+            <h2 class="gs-title">⚙ Global Settings</h2>
+            <div class="gs-field">
+                <label for="gs-model" class="gs-label">AI that sorts the news (always its newest model)</label>
+                <select id="gs-model" class="gs-input"></select>
+            </div>
+            <div class="gs-field">
+                <label for="gs-learning" class="gs-label">AI that learns from your + and − (always its newest model)</label>
+                <select id="gs-learning" class="gs-input"></select>
+            </div>
+            <div class="gs-info">
+                <strong>API key:</strong> encrypted in <code class="gs-code">%LOCALAPPDATA%\world-news-feed</code>, file <code class="gs-code" id="gs-key">anthropic.key.xml</code>
+            </div>
+            <div class="gs-field">
+                <label class="gs-label">Enabled feeds</label>
+                <div id="gs-feeds" class="gs-feeds-grid">
+                    {% for site in all_sites %}
+                    <label class="gs-feed-row"><input type="checkbox" data-feed="{{ site.slug }}" checked> {{ site.label }}</label>
+                    {% endfor %}
+                </div>
+            </div>
+            <div class="gs-actions">
+                <button class="close-btn" id="gs-cancel">Cancel</button>
+                <button class="btn gs-save-btn" id="gs-save">Save</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+    // Inside the World window, Esc collapses the window unless a dialog or menu is open here.
+    window.addEventListener('keydown', e => {
+        if (e.key === 'Escape' && window.chrome?.webview
+            && !document.querySelector('dialog[open], .help-overlay:not([hidden]), .old-bucket[open]')) window.chrome.webview.postMessage('collapse');
+    }, true);
+    (function(){
+        const oldBuckets = Array.from(document.querySelectorAll('.old-bucket'));
+
+        // Auto-close <details> dropdown menus when a link inside is clicked.
+        document.querySelectorAll('.old-bucket .old-list a').forEach(link => {
+            link.addEventListener('click', () => link.closest('details').removeAttribute('open'));
+        });
+
+        document.addEventListener('click', e => {
+            if (!(e.target instanceof Node)) return;
+            oldBuckets.forEach(bucket => {
+                if (bucket.open && !bucket.contains(e.target)) {
+                    bucket.open = false;
+                }
+            });
+        });
+
+        // Category star toggle (news feeds) — silently skipped if none present.
+        document.querySelectorAll('.star-btn[data-category]').forEach(btn => {
+            btn.addEventListener('click', async e => {
+                e.preventDefault();
+                const cat = btn.dataset.category;
+                const feed = btn.dataset.feed;
+                const res = await fetch(`/${feed}/categories/star`, {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({category: cat})
+                });
+                if (res.ok) location.reload();
+            });
+        });
+
+        const overlay = document.getElementById('help-overlay');
+        const helpBtn = document.getElementById('help-btn');
+        const helpClose = document.getElementById('help-close');
+        const refreshBtn = document.getElementById('refresh-all-btn');
+        const serverDot = document.getElementById('server-status-dot');
+        const toggleHelp = () => { overlay.hidden = !overlay.hidden; };
+
+        helpBtn.addEventListener('click', toggleHelp);
+        helpClose.addEventListener('click', () => { overlay.hidden = true; });
+        overlay.addEventListener('click', e => { if (e.target === overlay) overlay.hidden = true; });
+
+        // ── Global settings modal ─────────────────────────────────────
+        const gsOverlay = document.getElementById('global-settings-overlay');
+        const gsBtn = document.getElementById('global-settings-btn');
+        const gsCancel = document.getElementById('gs-cancel');
+        const gsSave = document.getElementById('gs-save');
+        const gsModel = document.getElementById('gs-model');
+        const gsLearning = document.getElementById('gs-learning');
+
+        // Fills a list with the services for one job and selects the chosen one.
+        const fillServices = (list, services, chosen) => {
+            list.replaceChildren(...services.map(s => new Option(s.model ? `${s.label}, now ${s.model}` : s.label, s.key)));
+            list.value = chosen;
+        };
+        // Names the key files that the two chosen services need: one if both are the same.
+        const showKeyFiles = () => {
+            document.getElementById('gs-key').textContent = [...new Set([gsModel.value, gsLearning.value])].map(k => `${k}.key.xml`).join(', ');
+        };
+
+        async function openGlobalSettings() {
+            try {
+                const res = await fetch('/api/global-settings');
+                if (res.ok) {
+                    const data = await res.json();
+                    fillServices(gsModel, data.ai_services, data.ai_service);
+                    fillServices(gsLearning, data.learning_services, data.learning_service);
+                    showKeyFiles();
+                    const disabled = data.disabled_feeds || [];
+                    document.querySelectorAll('#gs-feeds input[data-feed]').forEach(cb => {
+                        cb.checked = !disabled.includes(cb.dataset.feed);
+                    });
+                }
+            } catch {}
+            gsOverlay.hidden = false;
+        }
+        [gsModel, gsLearning].forEach(list => list.addEventListener('change', showKeyFiles));
+        gsBtn.addEventListener('click', openGlobalSettings);
+        gsCancel.addEventListener('click', () => { gsOverlay.hidden = true; });
+        gsOverlay.addEventListener('click', e => { if (e.target === gsOverlay) gsOverlay.hidden = true; });
+        gsSave.addEventListener('click', async () => {
+            const disabledFeeds = [];
+            document.querySelectorAll('#gs-feeds input[data-feed]').forEach(cb => {
+                if (!cb.checked) disabledFeeds.push(cb.dataset.feed);
+            });
+            await fetch('/api/global-settings', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({ ai_service: gsModel.value, learning_service: gsLearning.value, disabled_feeds: disabledFeeds })
+            });
+            gsOverlay.hidden = true;
+            location.reload();
+        });
+
+        // ── Refresh status polling ────────────────────────────────────
+        const FEED_SLUG = document.body.dataset.feedSlug || '';
+        const feedRefreshBtn = document.querySelector('.feed-refresh-btn');
+        let _pollTimer = null;
+        let _lastRunning = null;
+
+        function setRefreshRunning(running) {
+            if (running) {
+                refreshBtn.classList.remove('loading');
+                refreshBtn.classList.add('refresh-running');
+                refreshBtn.textContent = '⏳ Refreshing…';
+            } else {
+                refreshBtn.classList.remove('refresh-running', 'loading');
+                refreshBtn.textContent = '↻ Refresh All';
+            }
+            // Sync per-feed button state
+            if (feedRefreshBtn) {
+                if (running) {
+                    feedRefreshBtn.disabled = true;
+                    feedRefreshBtn.classList.add('refresh-running');
+                    feedRefreshBtn.textContent = '⏳';
+                } else {
+                    feedRefreshBtn.disabled = false;
+                    feedRefreshBtn.classList.remove('refresh-running');
+                    feedRefreshBtn.textContent = '↻';
+                }
+            }
+        }
+
+        function showFeedError(msg) {
+            const banner = document.getElementById('feed-refresh-error');
+            if (!banner) return;
+            banner.innerHTML = '<p>⚠ Last refresh error: ' + msg + '</p>';
+            banner.hidden = false;
+        }
+
+        function hideFeedError() {
+            const banner = document.getElementById('feed-refresh-error');
+            if (banner) banner.hidden = true;
+        }
+
+        async function updateFeedMeta() {
+            if (!FEED_SLUG) return;
+            const apiUrl = `/api/${FEED_SLUG}/feed-meta`;
+            try {
+                const res = await fetch(apiUrl);
+                if (!res.ok) return;
+                const d = await res.json();
+                // A page of another kind shows these numbers in its own way.
+                if (window.showFeedMeta) {
+                    window.showFeedMeta(d);
+                } else {
+                    const gEl = document.getElementById('feed-meta-generated');
+                    const cEl = document.getElementById('feed-meta-count');
+                    if (gEl && d.generated_at) gEl.textContent = d.generated_at;
+                    if (cEl && d.total_count !== undefined) cEl.textContent = d.total_count + ' articles';
+                }
+            } catch { /* silently ignore */ }
+        }
+
+        async function pollRefreshStatus() {
+            try {
+                const res = await fetch('/refresh-status');
+                if (!res.ok) throw new Error('non-ok');
+                serverDot.classList.remove('server-down');
+                const data = await res.json();
+                const running = !!data.running;
+
+                if (running !== _lastRunning) {
+                    if (running) {
+                        setRefreshRunning(true);
+                        // Hide stale error banner while refreshing
+                        hideFeedError();
+                        const noBg = document.getElementById('no-bg-job-msg');
+                        if (noBg) noBg.textContent = '⏳ refresh in progress…';
+                    } else if (_lastRunning === true) {
+                        // Transition: running → done
+                        setRefreshRunning(false);
+                        const noBg = document.getElementById('no-bg-job-msg');
+                        if (noBg) noBg.textContent = 'no background job is running; click ↻';
+                        // Show error banner if this feed had an error
+                        if (data.last_feeds && FEED_SLUG) {
+                            const feedKey = document.body.dataset.logName || FEED_SLUG;
+                            const feedResult = data.last_feeds[feedKey] || '';
+                            if (feedResult.startsWith('error')) {
+                                showFeedError(feedResult.replace(/^error – /, ''));
+                            } else {
+                                hideFeedError();
+                            }
+                        }
+                        // Update meta counts without full reload
+                        await updateFeedMeta();
+                        // Reload to show fresh articles
+                        setTimeout(() => location.reload(), 1500);
+                        return;
+                    }
+                    _lastRunning = running;
+                }
+
+                // Also apply error state on initial page load (last run had error)
+                if (_lastRunning === null && !running) {
+                    _lastRunning = false;
+                    if (data.last_feeds && FEED_SLUG) {
+                        const feedKey = document.body.dataset.logName || FEED_SLUG;
+                        const feedResult = data.last_feeds[feedKey] || '';
+                        if (feedResult.startsWith('error')) {
+                            showFeedError(feedResult.replace(/^error – /, ''));
+                        }
+                    }
+                }
+
+                // Poll faster while running, slower while idle
+                _pollTimer = setTimeout(pollRefreshStatus, running ? 2000 : 30000);
+            } catch {
+                serverDot.classList.add('server-down');
+                serverDot.title = 'Server unreachable';
+                _pollTimer = setTimeout(pollRefreshStatus, 5000);
+            }
+        }
+
+        // Start polling immediately on page load
+        pollRefreshStatus();
+
+        refreshBtn.addEventListener('click', async () => {
+            if (refreshBtn.classList.contains('refresh-running') || refreshBtn.classList.contains('loading')) return;
+            refreshBtn.classList.add('loading');
+            refreshBtn.textContent = '⏳ Starting…';
+            // Fire the refresh request (don't await the long response)
+            fetch('/refresh-all').catch(() => {});
+            // Give the server a moment to set running=true, then let polling take over
+            await new Promise(r => setTimeout(r, 800));
+            clearTimeout(_pollTimer);
+            pollRefreshStatus();
+        });
+
+        // ── Per-feed refresh button ──────────────────────────────────
+        if (feedRefreshBtn) {
+            feedRefreshBtn.addEventListener('click', async () => {
+                if (feedRefreshBtn.disabled || feedRefreshBtn.classList.contains('refresh-running')) return;
+                const feedKey = feedRefreshBtn.dataset.feedKey;
+                feedRefreshBtn.disabled = true;
+                feedRefreshBtn.classList.add('refresh-running');
+                feedRefreshBtn.textContent = '⏳';
+                fetch('/api/refresh-feed/' + encodeURIComponent(feedKey)).catch(() => {});
+                await new Promise(r => setTimeout(r, 800));
+                clearTimeout(_pollTimer);
+                pollRefreshStatus();
+            });
+        }
+
+        const NAV = {{ tab_sites | map(attribute='path') | list | tojson }};
+        document.addEventListener('keydown', e => {
+            const t = e.target;
+            const k = e.key;
+            if (k === 'Escape') {
+                const oldBucketOpen = oldBuckets.find(bucket => bucket.open);
+                if (oldBucketOpen) {
+                    oldBucketOpen.open = false;
+                    return;
+                }
+                overlay.hidden = true;
+                gsOverlay.hidden = true;
+                return;
+            }
+            if (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable) return;
+            if (k === '?' || (k === '/' && e.shiftKey)) { e.preventDefault(); toggleHelp(); return; }
+            if ((k === 'r' || k === 'R') && !e.ctrlKey && !e.metaKey) { e.preventDefault(); if (feedRefreshBtn) feedRefreshBtn.click(); return; }
+            if (k >= '1' && k <= '9' && NAV[+k - 1]) { e.preventDefault(); location.href = NAV[+k - 1]; }
+        });
+    })();
+    </script>
+    {% block scripts %}{% endblock %}
+</body>
+</html>

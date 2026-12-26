@@ -1,0 +1,185 @@
+{% extends "base.html" %}
+{% block title %}Refresh Log{% endblock %}
+{% block main %}
+<main class="shell">
+    <header class="hero hero-compact">
+        <div class="hero-row hero-row-title">
+            <h1>Refresh Log</h1>
+        </div>
+        <div class="hero-row hero-row-meta">
+            {% if entries %}
+            {% set total = entries | length %}
+            {% set n_ok      = entries | selectattr('status', 'equalto', 'ok') | list | length %}
+            {% set n_partial = entries | selectattr('status', 'equalto', 'partial_failure') | list | length %}
+            {% set n_failed  = total - n_ok - n_partial %}
+            <p class="meta-text">
+                {{ total }} run{{ 's' if total != 1 else '' }} recorded
+                · <span style="color:#15803d">{{ n_ok }} ok</span>
+                {% if n_partial %}· <span style="color:#c2410c">{{ n_partial }} partial</span>{% endif %}
+                {% if n_failed  %}· <span style="color:#dc2626">{{ n_failed }} failed</span>{% endif %}
+            </p>
+            {% else %}
+            <p class="meta-text">No refresh runs recorded yet</p>
+            {% endif %}
+        </div>
+    </header>
+
+    <div class="log-entries">
+
+    {# ── In-progress card (shown/hidden via JS polling) ── #}
+    <article class="log-entry log-entry--running" id="log-running-card"{% if not is_running %} hidden{% endif %}>
+        <div class="log-entry-header">
+            <div class="log-entry-when">
+                <span class="log-entry-date" id="log-running-since">{{ running_since }}</span>
+                <span class="log-entry-dur" id="log-running-elapsed"></span>
+            </div>
+            <span class="log-pill log-pill--running">⏳ Refreshing…</span>
+        </div>
+        <div class="log-running-body">
+            <span class="log-running-spinner"></span>
+            Feeds are being refreshed. This page will update automatically.
+        </div>
+    </article>
+
+    {% if not entries and not is_running %}
+    <div class="log-empty-state">
+        <div class="log-empty-icon">📋</div>
+        <p>Run <strong>↻ Refresh All</strong> to see results here.</p>
+    </div>
+    {% endif %}
+
+    {% for entry in entries %}
+        {% set is_ok      = entry.status == 'ok' %}
+        {% set is_partial = entry.status == 'partial_failure' %}
+        <article class="log-entry{% if is_ok %} log-entry--ok{% elif is_partial %} log-entry--partial{% else %} log-entry--failed{% endif %}">
+
+            {# ── header bar ── #}
+            <div class="log-entry-header">
+                <div class="log-entry-when">
+                    <span class="log-entry-date">{{ entry.started_at_local }}</span>
+                    <span class="log-entry-dur">{{ entry.duration_mins }}m {{ '%02d' % entry.duration_secs }}s</span>
+                </div>
+                <div class="log-entry-pills">
+                    {% if entry.scope and entry.scope != 'all' %}
+                        <span class="log-pill log-pill--scope">{{ entry.scope_label }}</span>
+                    {% endif %}
+                    {% if is_ok %}
+                        <span class="log-pill log-pill--ok">✓ OK</span>
+                    {% elif is_partial %}
+                        <span class="log-pill log-pill--partial">⚠ {{ entry.error_feeds | length }} feed{{ 's' if entry.error_feeds | length != 1 else '' }} failed</span>
+                    {% else %}
+                        <span class="log-pill log-pill--failed">✗ Failed</span>
+                    {% endif %}
+                </div>
+            </div>
+
+            {# ── errors (prominent) ── #}
+            {% if entry.error_feeds %}
+            <div class="log-errors">
+                {% for f in entry.error_feeds %}
+                <div class="log-err-row">
+                    <span class="log-err-icon">✗</span>
+                    <div class="log-err-body">
+                        <span class="log-err-name">{{ f.slug }}</span>
+                        <span class="log-err-msg">{{ f.detail }}</span>
+                    </div>
+                </div>
+                {% endfor %}
+            </div>
+            {% endif %}
+
+            {# ── ok feeds (compact grid) ── #}
+            {% if entry.ok_feeds %}
+            <div class="log-ok-grid">
+                {% for f in entry.ok_feeds %}
+                <div class="log-ok-chip">
+                    <span class="log-ok-check">✓</span>
+                    <span class="log-ok-name">{{ f.slug }}</span>
+                    {% if f.detail %}<span class="log-ok-detail">{{ f.detail }}</span>{% endif %}
+                </div>
+                {% endfor %}
+            </div>
+            {% endif %}
+
+            {# ── AI token usage ── #}
+            {% if entry.ai_usage and entry.ai_usage.total_tokens %}
+            <div class="log-ai-usage">
+                <span class="log-ai-usage-label">AI:</span>
+                <span class="log-ai-usage-val">{{ "{:,}".format(entry.ai_usage.total_tokens) }} tokens</span>
+                <span class="log-ai-usage-breakdown">({{ "{:,}".format(entry.ai_usage.prompt_tokens) }} in · {{ "{:,}".format(entry.ai_usage.completion_tokens) }} out · {{ entry.ai_usage.api_calls }} call{{ 's' if entry.ai_usage.api_calls != 1 else '' }}{% if entry.ai_usage.model %} · {{ entry.ai_usage.model }}{% endif %})</span>
+            </div>
+            {% endif %}
+
+        </article>
+    {% endfor %}
+    </div>
+</main>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function(){
+    const card = document.getElementById('log-running-card');
+    const elapsedEl = document.getElementById('log-running-elapsed');
+    const sinceEl = document.getElementById('log-running-since');
+    let wasRunning = {{ 'true' if is_running else 'false' }};
+
+    function fmtElapsed(sec) {
+        const m = Math.floor(sec / 60);
+        const s = sec % 60;
+        return m + 'm ' + String(s).padStart(2, '0') + 's';
+    }
+
+    // Update elapsed timer every second while running
+    let tickTimer = null;
+    function startTick(isoStr) {
+        stopTick();
+        const t0 = new Date(isoStr).getTime();
+        function tick() {
+            const elapsed = Math.floor((Date.now() - t0) / 1000);
+            if (elapsedEl) elapsedEl.textContent = fmtElapsed(elapsed);
+        }
+        tick();
+        tickTimer = setInterval(tick, 1000);
+    }
+    function stopTick() { if (tickTimer) { clearInterval(tickTimer); tickTimer = null; } }
+
+    async function poll() {
+        try {
+            const res = await fetch('/refresh-status');
+            if (!res.ok) return;
+            const data = await res.json();
+            const running = !!data.running;
+
+            if (running && !wasRunning) {
+                // Just started
+                card.hidden = false;
+                if (data.started_at) {
+                    startTick(data.started_at);
+                    // Show local time for start
+                    const d = new Date(data.started_at);
+                    sinceEl.textContent = d.toLocaleString([], {year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'});
+                }
+            } else if (!running && wasRunning) {
+                // Just finished — reload to show the new entry
+                stopTick();
+                location.reload();
+                return;
+            }
+
+            wasRunning = running;
+        } catch { /* ignore */ }
+        setTimeout(poll, wasRunning ? 2000 : 15000);
+    }
+
+    // If already running on page load, start the timer
+    if (wasRunning) {
+        fetch('/refresh-status').then(r => r.json()).then(data => {
+            if (data.started_at) startTick(data.started_at);
+        }).catch(() => {});
+    }
+
+    poll();
+})();
+</script>
+{% endblock %}

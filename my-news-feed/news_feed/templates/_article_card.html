@@ -1,0 +1,78 @@
+{# One article: tags, relevance, date, title, AI summary, full text and buttons. Used by _news_feed.html. #}
+<article class="news-card{% if article in nonrelevant_articles or article in low_ranked_samples %} nonrelevant{% endif %}{% if article.url in hidden_urls %} card-hidden{% endif %}" data-url="{{ article.url }}">
+    <div class="card-body">
+        <div class="card-top">
+            <div class="badge-group">
+                {% for cat in article.ai_categories %}
+                    <a class="badge {% if selected_category == cat %}badge-active{% endif %}"
+                       href="/{{ feed_slug }}?category={{ cat | urlencode }}">{{ cat }}</a>
+                {% endfor %}
+                {% if article.site_category %}
+                    <span class="badge badge-site">{{ article.site_category }}</span>
+                {% endif %}
+                {% if article.url in hidden_urls %}
+                    <span class="badge badge-hidden">{% if votes.get(article.url) == 1 %}+ More like this{% elif votes.get(article.url) == -1 %}− Less like this{% else %}Hidden{% endif %}</span>
+                {% endif %}
+            </div>
+            <div class="card-top-right">
+                {% if article.relevant is defined and article.relevant is not none %}
+                    <span class="relevance-group">
+                        <span class="relevance-meter" style="--relevance: {{ article.relevant|float }};" aria-hidden="true"></span>
+                        <span class="relevance-score" title="AI relevance score">{{ (article.relevant|float * 100)|round(0, 'common')|int }}%</span>
+                    </span>
+                {% endif %}
+                <time>{{ article.published_at }}</time>
+            </div>
+        </div>
+        <h2><a href="{{ article.url }}" target="_blank" rel="noreferrer">{{ article.title }}</a></h2>
+        {% if article.ai_summary %}
+            <p class="ai-summary">{{ article.ai_summary }}</p>
+        {% endif %}
+        {% set text = article.full_text or article.teaser or '' %}
+        {% if text %}
+            <div class="article-detail" hidden>
+                <div class="article-text">
+                    {% for paragraph in article.article_paragraphs or [text] %}
+                        <p>{{ paragraph }}</p>
+                    {% endfor %}
+                </div>
+            </div>
+        {% endif %}
+        <div class="card-bottom-row">
+            <div class="card-bottom-left">
+                {% if text %}
+                    <button class="read-more-btn" title="Toggle read more / collapse (M)" onclick="var d=this.closest('.card-body').querySelector('.article-detail');d.hidden=!d.hidden;this.textContent=d.hidden?'read more ▾':'collapse ▴'">read more ▾</button>
+                {% endif %}
+                {% if article.audio_url %}
+                    <a class="btn-audio" href="{{ article.audio_url }}" target="_blank" rel="noreferrer" title="Listen to audio version (L)" aria-label="Listen to audio version">🔊</a>
+                {% endif %}
+            </div>
+            <div class="card-bottom-right">
+                <a class="open-source-btn" href="{{ article.url }}" target="_blank" rel="noreferrer" title="Open on {{ feed_source_name }} (S)">↗</a>
+                {% if article.url in hidden_urls %}
+                    <button type="button"
+                            class="restore-btn"
+                            title="Restore article"
+                            data-feed="{{ feed_slug }}"
+                            data-url="{{ article.url }}">↩</button>
+                {% else %}
+                    {# Both close the article. The AI learns from the choice at night. #}
+                    <button type="button"
+                            class="vote-btn"
+                            title="Less like this, and close (−)"
+                            aria-label="Less like this, and close"
+                            data-vote="-1"
+                            data-feed="{{ feed_slug }}"
+                            data-url="{{ article.url }}">−</button>
+                    <button type="button"
+                            class="vote-btn"
+                            title="More like this, and close (+)"
+                            aria-label="More like this, and close"
+                            data-vote="1"
+                            data-feed="{{ feed_slug }}"
+                            data-url="{{ article.url }}">+</button>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</article>

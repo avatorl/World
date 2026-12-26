@@ -1,0 +1,571 @@
+{#
+  Shared AI-news-feed page (such as NASA).
+  Required context variables:
+    feed_slug            e.g. "nasa"
+    feed_label           e.g. "NASA"
+    feed_source_name     e.g. "NASA" (used in "Read on X" links)
+    feed_source_url      monitored page URL (shown as grey subtitle)
+    custom_instructions  current effective AI instructions text
+    nonrelevant_articles list of articles below the relevance threshold
+    low_ranked_samples   a few more of those, always shown so that the user can check them
+    articles, all_categories, featured_categories, other_categories,
+    category_counts, excluded_categories, selected_category,
+    warnings, generated_at, total_count, processed_count, unprocessed_count
+#}
+{% extends "base.html" %}
+{% block title %}{{ feed_label }}{% endblock %}
+{% block body_attrs %} data-feed-slug="{{ feed_slug }}"{% endblock %}
+{% block main %}
+    <main class="shell">
+        <header class="hero hero-compact news-feed-header">
+            <div class="hero-row hero-row-title">
+                <h1>{{ feed_label }}</h1>
+                <div class="hero-actions">
+                    <button class="btn icon-btn feed-refresh-btn" data-feed-key="{{ feed_slug }}" title="Refresh &amp; categorize" aria-label="Refresh &amp; categorize">↻</button>
+                    <button class="btn muted icon-btn" title="Settings" aria-label="Settings" onclick="document.getElementById('settings-dialog').showModal()">⚙</button>
+                </div>
+            </div>
+            <div class="hero-row hero-row-meta">
+                <p class="lede"><a href="{{ feed_source_url }}" target="_blank" rel="noreferrer">{{ feed_source_url }}</a></p>
+                <p class="meta-text">
+                    <span id="feed-meta-generated">{{ generated_at or 'pending' }}</span>
+                    · <span id="feed-meta-count">{{ total_count }} articles</span>
+                    {% if total_count == 0 %}
+                    {% elif processed_count == total_count %}
+                        · <span id="feed-meta-ai" style="color:#22c55e">✓ AI</span>
+                    {% elif processed_count > 0 %}
+                        · <span id="feed-meta-ai" style="color:#22c55e">🤖 {{ processed_count }} processed</span>
+                        · <span style="color:#f59e0b">⏳ {{ unprocessed_count }} pending AI — <span id="no-bg-job-msg">no background job is running; click ↻</span></span>
+                    {% else %}
+                        · <span style="color:#f59e0b">⏳ {{ unprocessed_count }} pending AI — <span id="no-bg-job-msg">no background job is running; click ↻</span></span>
+                    {% endif %}
+                    <span id="recategorize-status"
+                          class="header-status {% if recategorize_status.state != 'idle' %}status-{{ recategorize_status.state }}{% endif %}"
+                          {% if recategorize_status.state == 'idle' %}hidden{% endif %}>
+                        · {{ recategorize_status.message }}
+                    </span>
+                </p>
+            </div>
+        </header>
+
+        <div id="feed-refresh-error" class="refresh-error-banner" hidden></div>
+
+        {% if warnings %}
+            <section class="warnings">
+                {% for warning in warnings %}<p>{{ warning }}</p>{% endfor %}
+            </section>
+        {% endif %}
+
+        {% if all_categories or hidden_count %}
+        <nav class="filters">
+            <a class="chip {% if not selected_category %}on{% endif %}" href="/{{ feed_slug }}">All featured categories</a>
+            {% for cat in featured_categories %}
+            <span class="chip-star">
+                <button class="star-btn starred" data-category="{{ cat }}" data-feed="{{ feed_slug }}" title="De-star category">★</button>
+                <a class="chip {% if selected_category == cat %}on{% endif %}" href="/{{ feed_slug }}?category={{ cat | urlencode }}">{{ cat }} ({{ category_counts.get(cat, 0) }})</a>
+            </span>
+            {% endfor %}
+            {% if other_categories %}
+            <details id="other-categories-bucket" class="old-bucket">
+                <summary class="chip {% if selected_category in other_categories %}on{% endif %}">Other categories ({{ other_categories | length }})</summary>
+                <div class="old-list">
+                    {% for cat in other_categories %}
+                    <span class="chip-star">
+                        <button class="star-btn" data-category="{{ cat }}" data-feed="{{ feed_slug }}" title="Star category">☆</button>
+                        <a class="chip {% if selected_category == cat %}on{% endif %}" href="/{{ feed_slug }}?category={{ cat | urlencode }}">{{ cat }} ({{ category_counts.get(cat, 0) }})</a>
+                    </span>
+                    {% endfor %}
+                </div>
+            </details>
+            {% endif %}
+            {% if hidden_count %}
+            <a id="hidden-category-link" class="chip {% if selected_category == hidden_category_key %}on{% endif %}" href="/{{ feed_slug }}?category={{ hidden_category_key | urlencode }}">{{ hidden_category_label }} ({{ hidden_count }})</a>
+            {% endif %}
+        </nav>
+        {% endif %}
+
+        <section class="feed">
+            {% if articles %}
+                {% for article in articles %}
+                    {% include "_article_card.html" %}
+                {% endfor %}
+            {% else %}
+                {% if not nonrelevant_articles and not low_ranked_samples %}
+                <article class="empty">
+                    <h2>No articles</h2>
+                    <p>No articles match current filters. Try enabling more categories or refreshing the feed.</p>
+                </article>
+                {% endif %}
+            {% endif %}
+        </section>
+
+        {% if low_ranked_samples %}
+        <section class="low-samples">
+            <h2>Low-ranked: rightly put aside?</h2>
+            <p>{{ low_ranked_samples | length }} random article{{ 's' if low_ranked_samples | length != 1 }} below your limit of {{ (relevance_threshold * 100) | round | int }}%, to check the AI. Choose − if it was right, + if you want more like this.</p>
+            <div class="feed">
+                {% for article in low_ranked_samples %}
+                    {% include "_article_card.html" %}
+                {% endfor %}
+            </div>
+        </section>
+        {% endif %}
+
+        {% if nonrelevant_articles %}
+        {% set nonrelevant_count = nonrelevant_articles | length %}
+        {% set nonrelevant_label = nonrelevant_count ~ (' more' if low_ranked_samples else '') ~ ' non-relevant post' ~ ('s' if nonrelevant_count != 1) %}
+        <details id="nonrelevant-section" class="nonrelevant-section">
+            <summary class="btn muted nonrelevant-toggle"
+                     data-show-label="Show {{ nonrelevant_label }}"
+                     data-hide-label="Hide {{ nonrelevant_label }}">Show {{ nonrelevant_label }}</summary>
+            <section class="feed">
+                {% for article in nonrelevant_articles %}
+                    {% include "_article_card.html" %}
+                {% endfor %}
+            </section>
+        </details>
+        {% endif %}
+
+        {# Settings dialog #}
+        <dialog id="settings-dialog" class="settings-dialog">
+            <form method="dialog">
+                <h3>⚙ Feed Settings</h3>
+                <p class="settings-help">Describe what you're interested in using natural language. The AI will score each post's relevance from 0.0 to 1.0 based on your description.</p>
+                <textarea id="settings-instructions" rows="12" placeholder="Example:&#10;I'm interested in posts about…&#10;I'm not interested in posts about…">{{ custom_instructions or '' }}</textarea>
+                <p class="settings-help">Every night the AI adjusts this text to your + and − clicks.</p>
+                {% if learned %}
+                <p class="settings-help"><strong>Last change ({{ learned.at }}, {{ learned.votes }} vote{{ 's' if learned.votes != 1 }}):</strong> {{ learned.changes | join(' ') }}
+                    <button type="button" class="read-more-btn" id="settings-previous" title="Shows the text from before this change. Choose Save to keep it.">put back the former text</button></p>
+                {% endif %}
+                <div style="margin-top:12px">
+                    <label for="settings-threshold" style="font-weight:600;font-size:0.76rem">Relevance threshold</label>
+                    <p class="settings-help" style="margin-top:2px">Posts scoring below this value are treated as non-relevant (0.0 = show all, 1.0 = only perfect matches).</p>
+                    <input type="number" id="settings-threshold" class="settings-number-input" min="0" max="1" step="0.05" value="{{ relevance_threshold }}">
+                </div>
+                <div style="margin-top:12px">
+                    <label for="settings-retention" style="font-weight:600;font-size:0.76rem">Retention period</label>
+                    <p class="settings-help" style="margin-top:2px">Number of days to keep posts. Older posts are removed, and refreshes skip them.</p>
+                    <input type="number" id="settings-retention" class="settings-number-input" min="1" step="1" value="{{ retention_days }}">
+                </div>
+                <div class="settings-actions">
+                    <label class="settings-recat">
+                        <input type="checkbox" id="settings-recategorize" checked> Re-categorize existing posts
+                    </label>
+                    <div class="settings-buttons">
+                        <button type="button" class="btn muted" onclick="this.closest('dialog').close()">Cancel</button>
+                        <button type="button" class="btn primary" id="settings-save">Save</button>
+                    </div>
+                </div>
+            </form>
+        </dialog>
+    </main>
+{% endblock %}
+{% block scripts %}
+<script>
+(() => {
+    const cards = Array.from(document.querySelectorAll('.news-card'));
+    const hiddenCategoryLink = document.getElementById('hidden-category-link');
+    const otherCategoriesBucket = document.getElementById('other-categories-bucket');
+    const nonrelevantSection = document.getElementById('nonrelevant-section');
+    const nonrelevantToggle = document.querySelector('.nonrelevant-toggle[data-show-label]');
+    const recategorizeStatusEl = document.getElementById('recategorize-status');
+    const stickyHeader = document.querySelector('.news-feed-header');
+    const canListen = {{ has_audio | default(false) | tojson }};
+    const hiddenCategorySelected = {{ 'true' if selected_category == hidden_category_key else 'false' }};
+    const hiddenToggleStorageKey = 'hidden-category-return:{{ feed_slug }}';
+    let recategorizePoll = null;
+    let selectedCard = null;
+    let cardScrollOffset = 0;
+
+    const postJson = async (url, payload) => {
+        const res = await fetch(url, {
+            method: 'POST',
+            headers: {
+                'Accept': 'application/json',
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify(payload)
+        });
+        if (!res.ok) {
+            throw new Error(await res.text() || `Request failed (${res.status})`);
+        }
+        return res.json();
+    };
+
+    const isTypingTarget = target => {
+        if (!target) return false;
+        return target.tagName === 'INPUT'
+            || target.tagName === 'TEXTAREA'
+            || target.tagName === 'SELECT'
+            || target.isContentEditable;
+    };
+
+    const getVisibleCards = () => cards.filter(card =>
+        card.isConnected
+        && !card.closest('details:not([open])')
+        && card.offsetParent !== null
+        && card.getClientRects().length > 0
+    );
+
+    const updateCardScrollOffset = () => {
+        cardScrollOffset = stickyHeader
+            ? Math.ceil(stickyHeader.getBoundingClientRect().height) + 8
+            : 0;
+        document.documentElement.style.setProperty('--news-card-scroll-offset', `${cardScrollOffset}px`);
+    };
+
+    const scrollCardIntoView = card => {
+        if (!card) return;
+        const rect = card.getBoundingClientRect();
+        if (rect.top < cardScrollOffset) {
+            card.scrollIntoView({behavior: 'smooth', block: 'start', inline: 'nearest'});
+            return;
+        }
+        card.scrollIntoView({behavior: 'smooth', block: 'nearest', inline: 'nearest'});
+    };
+
+    const clearSelection = () => {
+        if (!selectedCard) return;
+        selectedCard.classList.remove('card-selected');
+        selectedCard.removeAttribute('aria-selected');
+        selectedCard = null;
+    };
+
+    const selectCard = (card, {scroll = true} = {}) => {
+        if (!card) return;
+        if (selectedCard && selectedCard !== card) {
+            selectedCard.classList.remove('card-selected');
+            selectedCard.removeAttribute('aria-selected');
+        }
+        selectedCard = card;
+        selectedCard.classList.add('card-selected');
+        selectedCard.setAttribute('aria-selected', 'true');
+        if (scroll) {
+            scrollCardIntoView(selectedCard);
+        }
+    };
+
+    const ensureSelection = () => {
+        const visibleCards = getVisibleCards();
+        if (!visibleCards.length) {
+            clearSelection();
+            return [];
+        }
+        if (selectedCard && visibleCards.includes(selectedCard)) {
+            return visibleCards;
+        }
+        const firstVisible = visibleCards.find(card => card.getBoundingClientRect().bottom > 0) || visibleCards[0];
+        selectCard(firstVisible, {scroll: false});
+        return visibleCards;
+    };
+
+    const moveSelection = step => {
+        const visibleCards = ensureSelection();
+        if (!visibleCards.length) return;
+        const currentIndex = Math.max(visibleCards.indexOf(selectedCard), 0);
+        const nextIndex = Math.max(0, Math.min(visibleCards.length - 1, currentIndex + step));
+        selectCard(visibleCards[nextIndex]);
+    };
+
+    // Clicks + (1) or − (-1) of the selected article.
+    const voteOnSelectedCard = vote => {
+        const visibleCards = ensureSelection();
+        if (!visibleCards.length || !selectedCard) return;
+        const voteBtn = selectedCard.querySelector(`.vote-btn[data-vote="${vote}"]:not(:disabled)`);
+        if (voteBtn) voteBtn.click();
+    };
+
+    const toggleSelectedReadMore = () => {
+        const visibleCards = ensureSelection();
+        if (!visibleCards.length || !selectedCard) return;
+        const readMoreBtn = selectedCard.querySelector('button.read-more-btn');
+        if (readMoreBtn) readMoreBtn.click();
+    };
+
+    const openSelectedSource = () => {
+        const visibleCards = ensureSelection();
+        if (!visibleCards.length || !selectedCard) return;
+        const sourceLink = selectedCard.querySelector('.open-source-btn[href], h2 a[href]');
+        if (sourceLink) {
+            window.open(sourceLink.href, '_blank', 'noopener,noreferrer');
+        }
+    };
+
+    const playSelectedAudio = () => {
+        if (!canListen) return;
+        const visibleCards = ensureSelection();
+        if (!visibleCards.length || !selectedCard) return;
+        const audioLink = selectedCard.querySelector('.btn-audio[href]');
+        if (audioLink) {
+            window.open(audioLink.href, '_blank', 'noopener,noreferrer');
+        }
+    };
+
+    const toggleHiddenPosts = () => {
+        if (!hiddenCategoryLink) return;
+        if (hiddenCategorySelected) {
+            const returnUrl = sessionStorage.getItem(hiddenToggleStorageKey) || '/{{ feed_slug }}';
+            sessionStorage.removeItem(hiddenToggleStorageKey);
+            location.href = returnUrl;
+            return;
+        }
+        sessionStorage.setItem(hiddenToggleStorageKey, location.pathname + location.search);
+        location.href = hiddenCategoryLink.href;
+    };
+
+    const toggleNonrelevantPosts = () => {
+        if (!nonrelevantSection || nonrelevantSection.tagName !== 'DETAILS') return;
+        const willOpen = !nonrelevantSection.open;
+        nonrelevantSection.open = willOpen;
+        if (!willOpen && selectedCard && nonrelevantSection.contains(selectedCard)) {
+            const lastRelevantCard = [...getVisibleCards()]
+                .reverse()
+                .find(card => !card.classList.contains('nonrelevant'));
+            clearSelection();
+            if (lastRelevantCard) {
+                selectCard(lastRelevantCard, {scroll: false});
+                return;
+            }
+            ensureSelection();
+        }
+    };
+
+    const updateNonrelevantToggleLabel = () => {
+        if (!nonrelevantSection || !nonrelevantToggle || nonrelevantSection.tagName !== 'DETAILS') return;
+        nonrelevantToggle.textContent = nonrelevantSection.open
+            ? nonrelevantToggle.dataset.hideLabel
+            : nonrelevantToggle.dataset.showLabel;
+    };
+
+    const setRecategorizeStatus = status => {
+        if (!recategorizeStatusEl) return;
+        const state = status?.state || 'idle';
+        const message = status?.message || '';
+        recategorizeStatusEl.classList.remove('status-running', 'status-success', 'status-error');
+        if (state !== 'idle') {
+            recategorizeStatusEl.classList.add(`status-${state}`);
+        }
+        recategorizeStatusEl.textContent = message ? `· ${message}` : '';
+        recategorizeStatusEl.hidden = !message || state === 'idle';
+        updateCardScrollOffset();
+    };
+
+    const stopRecategorizePolling = () => {
+        if (!recategorizePoll) return;
+        clearInterval(recategorizePoll);
+        recategorizePoll = null;
+    };
+
+    const pollRecategorizeStatus = async () => {
+        const res = await fetch('/{{ feed_slug }}/recategorize-status', {
+            headers: {'Accept': 'application/json'}
+        });
+        if (!res.ok) {
+            throw new Error(await res.text() || `Request failed (${res.status})`);
+        }
+        const status = await res.json();
+        setRecategorizeStatus(status);
+        if (status.state === 'success') {
+            stopRecategorizePolling();
+            setTimeout(() => location.reload(), 600);
+            return;
+        }
+        if (status.state === 'error' || status.state === 'idle') {
+            stopRecategorizePolling();
+        }
+    };
+
+    const startRecategorizePolling = () => {
+        stopRecategorizePolling();
+        recategorizePoll = setInterval(() => {
+            pollRecategorizeStatus().catch(error => {
+                stopRecategorizePolling();
+                setRecategorizeStatus({
+                    state: 'error',
+                    message: error instanceof Error ? error.message : 'Failed to read re-categorization status',
+                });
+            });
+        }, 1500);
+    };
+
+    cards.forEach(card => {
+        card.tabIndex = -1;
+        card.addEventListener('click', () => selectCard(card, {scroll: false}));
+        card.addEventListener('focusin', () => selectCard(card, {scroll: false}));
+    });
+
+    updateCardScrollOffset();
+    window.addEventListener('resize', updateCardScrollOffset);
+    if (stickyHeader && 'ResizeObserver' in window) {
+        const headerResizeObserver = new ResizeObserver(updateCardScrollOffset);
+        headerResizeObserver.observe(stickyHeader);
+    }
+
+    document.addEventListener('click', async event => {
+        if (
+            otherCategoriesBucket
+            && otherCategoriesBucket.open
+            && event.target instanceof Node
+            && !otherCategoriesBucket.contains(event.target)
+        ) {
+            otherCategoriesBucket.open = false;
+        }
+        // + and −: save the vote and close the article
+        const voteBtn = event.target.closest('.vote-btn[data-url]');
+        if (voteBtn) {
+            event.preventDefault();
+            const card = voteBtn.closest('.news-card');
+            // Both buttons wait, so that an article can't get two votes at once.
+            const voteBtns = card ? card.querySelectorAll('.vote-btn') : [voteBtn];
+            const visibleCards = getVisibleCards();
+            const removedIndex = card ? visibleCards.indexOf(card) : -1;
+            voteBtns.forEach(btn => { btn.disabled = true; });
+            try {
+                await postJson(`/${voteBtn.dataset.feed}/vote`, {url: voteBtn.dataset.url, vote: Number(voteBtn.dataset.vote)});
+                if (card) {
+                    card.remove();
+                    if (selectedCard === card) {
+                        clearSelection();
+                        const remainingCards = getVisibleCards();
+                        if (remainingCards.length) {
+                            const nextIndex = Math.min(Math.max(removedIndex, 0), remainingCards.length - 1);
+                            selectCard(remainingCards[nextIndex], {scroll: false});
+                        }
+                    }
+                }
+            } catch (error) {
+                voteBtns.forEach(btn => { btn.disabled = false; });
+                const banner = document.getElementById('feed-refresh-error');
+                banner.textContent = 'Your vote could not be saved, so the article stays open. Try again. If that does not help, restart World.';
+                banner.hidden = false;
+                console.error('Saving a vote failed:', error);
+            }
+        }
+        const restoreBtn = event.target.closest('.restore-btn[data-url]');
+        if (restoreBtn) {
+            event.preventDefault();
+            restoreBtn.disabled = true;
+            try {
+                await postJson(`/${restoreBtn.dataset.feed}/unhide`, {url: restoreBtn.dataset.url});
+                location.reload();
+            } catch (error) {
+                restoreBtn.disabled = false;
+                restoreBtn.title = error instanceof Error ? error.message : 'Restore failed';
+            }
+        }
+    });
+
+    document.addEventListener('keydown', event => {
+        if (isTypingTarget(event.target)) return;
+        if (document.querySelector('dialog[open]')) return;
+        const helpOverlay = document.getElementById('help-overlay');
+        if (helpOverlay && !helpOverlay.hidden) return;
+        if (event.key === 'Escape' && otherCategoriesBucket && otherCategoriesBucket.open) {
+            event.preventDefault();
+            otherCategoriesBucket.open = false;
+            return;
+        }
+        if (event.key === '[' || event.code === 'BracketLeft') {
+            event.preventDefault();
+            moveSelection(-1);
+            return;
+        }
+        if (event.key === ']' || event.code === 'BracketRight') {
+            event.preventDefault();
+            moveSelection(1);
+            return;
+        }
+        // "=" is the plus key without Shift. With Ctrl, these keys zoom the page.
+        if (['+', '=', '-'].includes(event.key) && !event.ctrlKey && !event.metaKey && !event.altKey) {
+            event.preventDefault();
+            if (!event.repeat) voteOnSelectedCard(event.key === '-' ? -1 : 1);
+            return;
+        }
+        if (event.key === 'h' || event.key === 'H') {
+            event.preventDefault();
+            toggleHiddenPosts();
+            return;
+        }
+        if (event.key === 'n' || event.key === 'N') {
+            event.preventDefault();
+            toggleNonrelevantPosts();
+            return;
+        }
+        if (event.key === 'm' || event.key === 'M') {
+            event.preventDefault();
+            toggleSelectedReadMore();
+            return;
+        }
+        if (event.key === 's' || event.key === 'S') {
+            event.preventDefault();
+            openSelectedSource();
+            return;
+        }
+        if (event.key === 'l' || event.key === 'L') {
+            event.preventDefault();
+            playSelectedAudio();
+        }
+    });
+
+    if (nonrelevantSection && nonrelevantSection.tagName === 'DETAILS') {
+        nonrelevantSection.addEventListener('toggle', updateNonrelevantToggleLabel);
+        updateNonrelevantToggleLabel();
+    }
+
+    ensureSelection();
+    setRecategorizeStatus({state: '{{ recategorize_status.state }}', message: {{ recategorize_status.message | tojson }}});
+    if ('{{ recategorize_status.state }}' === 'running') {
+        startRecategorizePolling();
+    }
+
+    // Shows the interests as they were before the AI's last change. Nothing is saved until the user chooses Save.
+    const previousBtn = document.getElementById('settings-previous');
+    if (previousBtn) {
+        previousBtn.addEventListener('click', () => {
+            document.getElementById('settings-instructions').value = {{ (learned.before if learned else '') | tojson }};
+        });
+    }
+
+    // Settings save handler
+    const saveBtn = document.getElementById('settings-save');
+    if (saveBtn) {
+        saveBtn.addEventListener('click', async () => {
+            const textarea = document.getElementById('settings-instructions');
+            const thresholdInput = document.getElementById('settings-threshold');
+            const retentionInput = document.getElementById('settings-retention');
+            const recat = document.getElementById('settings-recategorize');
+            const dialog = document.getElementById('settings-dialog');
+            const instructions = textarea.value.trim();
+            const threshold = parseFloat(thresholdInput.value) || 0.5;
+            const retentionDays = Math.max(1, Math.floor(Number(retentionInput.value) || Number(retentionInput.min) || 1));
+            retentionInput.value = retentionDays;
+            saveBtn.disabled = true;
+            saveBtn.textContent = recat.checked ? 'Saving & re-categorizing…' : 'Saving…';
+            try {
+                await postJson('/{{ feed_slug }}/settings', {
+                    // Sent only if changed, so that an old page can't undo what the AI has learned since.
+                    ...(textarea.value !== textarea.defaultValue && {custom_ai_instructions: instructions || null}),
+                    relevance_threshold: Math.max(0, Math.min(1, threshold)),
+                    retention_days: retentionDays,
+                    recategorize: recat.checked
+                }).then(result => {
+                    dialog.close();
+                    saveBtn.disabled = false;
+                    saveBtn.textContent = 'Save';
+                    if (result.recategorize) {
+                        setRecategorizeStatus(result.recategorize_status);
+                        startRecategorizePolling();
+                        return;
+                    }
+                    location.reload();
+                });
+            } catch (error) {
+                saveBtn.disabled = false;
+                saveBtn.textContent = 'Save';
+                alert(error instanceof Error ? error.message : 'Save failed');
+            }
+        });
+    }
+})();
+</script>
+{% endblock %}

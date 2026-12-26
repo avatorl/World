@@ -1,0 +1,113 @@
+/* The look of the World app (see Theme.cs): its colours, font and quiet, flat rows. Loaded after styles.css, so it only
+   overrides. The app tells the page whether to be dark or light. */
+:root {
+  color-scheme: light;
+  --bg: #f3f7fc; --surface: #fbfcfe; --text: #12161c; --text-secondary: #2c3440; --dim: #414957; --line: #00000026;
+  --accent: #1b66ae; --accent-bg: #9ccbf255; --accent-hover: #155390; --older-bg: #0000000d; --hover: #0000001f; --badge: #00000018;
+  --warn-bg: #fff4d6; --warn-text: #6b4700; --ok: #15803d; --bad: #b42318; --star: #b77900;
+  --radius: 6px; --shadow-sm: none; --shadow: none; --focus-ring: 0 0 0 2px var(--accent); --focus-ring-strong: 0 0 0 2px var(--accent);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --bg: #1b1f27; --surface: #23272f; --text: #f4f6f9; --text-secondary: #dde1e8; --dim: #c0c6d0; --line: #ffffff26;
+    --accent: #7cc4ff; --accent-bg: #3b82c440; --accent-hover: #a5d6ff; --older-bg: #ffffff0d; --hover: #ffffff26; --badge: #ffffff1f;
+    --warn-bg: #4a3a12; --warn-text: #ffe3a3; --ok: #6fd08c; --bad: #ff9c92; --star: #f2b94b;
+  }
+}
+html { font-size: 106%; }
+body { font-family: "Segoe UI Variable Text", "Segoe UI", sans-serif; }
+.shell { max-width: 1000px; }
+::-webkit-scrollbar { width: 12px; }
+::-webkit-scrollbar-thumb { background: var(--hover); border: 3px solid transparent; border-radius: 6px; background-clip: padding-box; }
+
+/* Navigation: one quiet bar. The window's own title bar already has the name. */
+.site-nav { background: var(--surface); flex-wrap: wrap; }
+.nav-brand, .nav-group-label, .nav-group + .nav-group::before { display: none; }
+.site-nav .nav-links { flex-wrap: wrap; padding-left: 6px; }
+.site-nav .nav-links a { padding: 9px 9px 7px; }
+.site-nav .nav-links a:hover, .site-nav .nav-links a:focus-visible { background: var(--hover); }
+.site-nav .nav-actions { padding: 5px 10px; }
+.news-feed-header { background: var(--bg); backdrop-filter: none; }
+.nav-action, .btn { border-color: transparent; background: var(--badge); color: var(--text); }
+.nav-action:hover, .btn:hover { border-color: transparent; background: var(--hover); color: var(--text); }
+.btn.primary, .gs-save-btn { background: #3b82c4; color: #fff; }
+.btn.primary:hover, .gs-save-btn:hover { background: #2f6da8; color: #fff; }
+.nav-action.refresh-running, .btn.refresh-running, .btn:disabled.refresh-running { background: var(--accent-bg); color: var(--accent); border-color: transparent; animation: none; }
+
+/* Category filters */
+.chip{ background: var(--badge); border-color: transparent; color: var(--dim); text-transform: none; }
+.chip:hover, .chip:focus-visible, .old-bucket summary:focus-visible{ background: var(--hover); border-color: transparent; color: var(--text); }
+.chip.on{ background: #3b82c4; color: #fff; border-color: transparent; box-shadow: none; }
+#hidden-category-link:not(.on) { color: var(--dim); border-color: var(--line); }
+.star-btn { color: var(--dim); } .star-btn.starred { color: var(--star); }
+
+/* Articles, topics and log entries: flat rows that light up under the pointer */
+.news-card, .topic-group { background: transparent; border-color: transparent; }
+.log-entry { background: var(--surface); }
+.topic-group { border-color: var(--line); }
+.news-card:hover, .log-entry:hover { background: var(--older-bg); box-shadow: none; transform: none; }
+.news-card.card-selected, .topic-group.topic-selected { border-color: var(--accent); box-shadow: none; }
+.topic-header { background: var(--surface); border-bottom-color: var(--line); }
+.post-count { background: var(--badge); border-color: transparent; }
+.post-count-older, .reveal-toggle, .read-more-btn { color: var(--dim); }
+.reveal-toggle:hover, .read-more-btn:hover { color: var(--text); }
+.posts-reveal .post { border-bottom-color: var(--line); }
+.badge { background: var(--badge); color: var(--text); text-transform: none; font-weight: 600; }
+.badge-site, .news-card.nonrelevant .badge { background: transparent; color: var(--dim); border-color: var(--line); }
+.badge-active { color: var(--accent); border-color: var(--accent); }
+.badge:focus-visible { background: var(--hover); }
+.badge-hidden, .news-card.nonrelevant .badge-hidden { color: var(--dim); }
+.relevance-group, .news-card.nonrelevant .relevance-group { background: transparent; border-color: transparent; }
+.relevance-meter, .news-card.nonrelevant .relevance-meter { background: var(--badge); }
+.relevance-meter::before { background: var(--accent); }
+.news-card.nonrelevant .relevance-meter::before { background: var(--bad); }
+.relevance-score { background: transparent; }
+.ai-summary, .topic-ai-summary { border-left-color: var(--star); }
+.card-bottom-row { border-top: 0; margin-top: 2px; padding-top: 2px; }
+.open-source-btn, .vote-btn, .restore-btn, .btn-audio { color: var(--dim); border-color: transparent; }
+.open-source-btn:hover, .vote-btn:hover, .restore-btn:hover, .btn-audio:hover { background: var(--hover); border-color: transparent; color: var(--text); }
+.news-card.nonrelevant .card-body, .news-card.card-hidden .card-body { background: transparent; }
+.news-card.card-hidden { border-color: var(--line); } .news-card.card-hidden h2 a { color: var(--dim); }
+
+/* Dialogs, fields and the refresh log */
+.settings-dialog { margin: auto; }
+.settings-dialog textarea, .settings-number-input, .settings-textarea, .gs-input { background: var(--bg); color: var(--text); border-color: var(--line); }
+.gs-code { background: var(--badge); }
+.warnings { border-color: transparent; }
+.refresh-error-banner { background: var(--warn-bg); color: var(--warn-text); border-color: transparent; }
+.log-entry-header, .log-ai-usage { background: transparent; }
+.log-pill, .log-pill--running, .log-ok-chip { background: var(--badge); border-color: transparent; }
+.log-pill--ok, .log-ok-check { color: var(--ok); } .log-pill--partial, .log-pill--failed, .log-err-icon, .log-err-msg { color: var(--bad); }
+.log-pill--scope { color: var(--text); } .log-err-row { border-bottom-color: var(--line); }
+
+/* What you read: article titles, summaries and texts, and posts, are larger than the buttons, tags and menus around
+   them. To make them larger or smaller, change only this number. */
+:root { --reading: 19px; }
+.ai-summary, .article-text, .post p, .topic-ai-summary-body{ font-size: var(--reading); line-height: 1.55; }
+.card-body h2 { font-size: calc(var(--reading) * 1.12); line-height: 1.35; }
+.topic-header h2 { font-size: calc(var(--reading) * 1.05); }
+
+/* The + and - that close an article: large, because every article needs one of them */
+.vote-btn { min-width: 44px; min-height: 32px; margin-left: 4px; background: var(--badge); color: var(--text); font-size: 22px; }
+
+/* A few low-ranked articles to check, below the main ones: greyed out inside a dashed frame. The frame goes when all are closed. */
+.low-samples { margin-top: 28px; padding: 12px 14px; border: 1px dashed var(--dim); border-radius: var(--radius); background: var(--older-bg); }
+.low-samples:not(:has(.news-card)) { display: none; }
+.low-samples > h2 { margin: 0; font-size: var(--header); color: var(--dim); }
+.low-samples > p { margin: 2px 0 10px; font-size: 15px; color: var(--dim); }
+.low-samples .card-body h2 a { color: var(--dim); }
+.low-samples .news-card .vote-btn { background: var(--hover); }
+
+/* The header: the tabs with the names of the sites, the buttons beside them, the heading of the open site with its
+   address and status, and the category buttons. */
+:root { --tab: 20px; --header: 17px; --heading: 32px; }
+.site-nav .nav-links a { font-size: var(--tab); gap: 7px; padding: 11px 12px 9px; }
+.site-nav .feed-icon { width: 20px; height: 20px; }
+.site-nav .nav-actions { gap: 7px; }
+.nav-action { box-sizing: border-box; height: 36px; font-family: inherit; font-size: var(--header); line-height: 22px; padding: 6px 13px; }
+.hero h1 { font-size: var(--heading); }
+.hero .lede, .hero .meta-text { font-size: var(--header); }
+.hero .btn { height: 36px; font-size: var(--header); }
+.hero .btn.icon-btn { width: 36px; min-width: 36px; font-size: 20px; }
+.filters .chip { font-size: 15px; }
