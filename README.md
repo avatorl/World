@@ -30,34 +30,35 @@ A thin strip at the top of the screen with the date, the time and the weather: n
 - **Light chart** in the settings keeps the chart light while the rest of the app is dark.
 - The gear opens the settings: colours, text size, glass, start with Windows, always on top, the strip in the middle, and keeping space for the strip.
 
-The strip moves aside when the strips of ChromeMedia or Claude Session Monitor need the room. If there is not enough room, it shows fewer hours.
+The strip moves aside when the strips of ChromeMedia or Claude Session Monitor need the room, and then stands in the middle of the free space. If there is not enough room, it shows fewer hours.
 
 Each weather block shows an icon, the temperature and the chance of rain or snow (blue). Point at the strip for full sentences, the cloud cover, the weekday and the year. The strip checks for a newer forecast once an hour; the chart is loaded when its window opens.
 
 ## First start
 
-You need Windows 11, the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) and, for the news, [Python](https://www.python.org/downloads/) 3.11 or newer.
+You need Windows 11 and, for the news, [Python](https://www.python.org/downloads/) 3.11 or newer.
 
-1. Download this project and open PowerShell in its folder.
-2. Install the libraries for the news:
+1. Download `World-<version>.zip` from the [latest release](../../releases/latest).
+2. Right-click the ZIP file and choose **Properties**. If there is an **Unblock** box at the bottom, tick it and click **OK**. Do this only for files from a page you trust.
+3. Right-click the ZIP file, choose **Extract All** and pick a folder where the app can stay. Keep the files together.
+4. For the news, open PowerShell in that folder and install the libraries:
 
    ```powershell
    cd my-news-feed
    python -m venv .venv
    .venv\Scripts\python -m pip install -e .
-   cd ..
    ```
 
-3. Build the app with `dotnet build World.csproj -c Release` and start `bin\Release\net10.0-windows\World.exe`.
-4. For tags and summaries in the news, save a key of an AI service: see [The AI](my-news-feed/README.md#the-ai). The provider charges for its use. Without a key, the news still works, but unsorted.
+5. Start `World.exe`. If Windows shows "Windows protected your PC", that is because the app is not signed with a paid certificate. If you downloaded it from this page, click **More info**, then **Run anyway**.
+6. For tags and summaries in the news, save a key of an AI service: see [The AI](my-news-feed/README.md#the-ai). The provider charges for its use. Without a key, the news still works, but unsorted.
 
-5. For the weather, connect a source as described below and build again.
+The app creates its settings and an empty news database by itself. The download has no weather source. To add one, you build the app yourself, as described next.
 
-The app creates its settings and an empty news database by itself.
+To update, right-click the icon next to the clock, choose **Exit**, and extract the new ZIP over the old folder. Your settings and articles are kept.
 
 ## Connecting a weather source
 
-You need a weather service whose terms allow your use, and one small file of code. The easiest way is to let an AI coding assistant, such as Claude Code, write it. Open this project in it and ask, for example:
+You need a weather service whose terms allow your use, the project's source code (**Code > Download ZIP** on this page), the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0), and one small file of code. The easiest way is to let an AI coding assistant, such as Claude Code, write it. Open this project in it and ask, for example:
 
 > Read "Connecting a weather source" in README.md and WeatherSource.cs. Then create MyWeather.local.cs, which gets the hourly forecast for *my town* from *this weather service*, and shows *this page* as the chart. First check that the service's terms allow this, and tell me what they ask for, such as naming the source.
 
@@ -100,7 +101,7 @@ public sealed class MyWeather : IWeatherSource
 }
 ```
 
-- Put the file next to `World.csproj` and build again. Git ignores files with `.local.` in their name, so your source, your place and any key stay on your PC.
+- Put the file next to `World.csproj`, build with `dotnet build World.csproj -c Release`, and start `bin\Release\net10.0-windows\World.exe`. For the news, install the libraries in this folder too (step 4 above). Git ignores files with `.local.` in their name, so your source, your place and any key stay on your PC.
 - Temperatures are in °C; rain chance and clouds are in percent. Hours without data can be left out.
 - `ChartPage` can also be a page of your own in a folder named `page`, for example one that shows only part of a website. `ChartShape` sets the shape of the window.
 - `Forecast.SunIsUp` tells whether to use the icons for day or night.
@@ -115,7 +116,7 @@ public sealed class MyWeather : IWeatherSource
 - Windows 11, .NET 10, WPF. The chart and the news need the Microsoft Edge WebView2 Runtime, which Windows 11 includes; the package `Microsoft.Web.WebView2` connects the app to it.
 - The news needs Python; [my-news-feed](my-news-feed/README.md) says how to install its libraries. World keeps the news server running in the background (about 60 MB), so the news opens quickly, and restarts it when the AI has been used, to free memory.
 - To move World to another PC: install the .NET 10 Desktop Runtime and Python, install the news libraries, and save the AI key again (it opens only on the PC where it was saved). Copy `my-news-feed/data` to keep the articles and settings.
-- Build: `dotnet build World.csproj -c Release`. Tests: `dotnet run -c Release --project Tests`.
+- Build: `dotnet build World.csproj -c Release`. Tests: `dotnet run -c Release --project Tests`. `make-release.ps1` makes the ZIP file for a release.
 - Settings and browser data are in `%APPDATA%\World`.
 
 ## Licence

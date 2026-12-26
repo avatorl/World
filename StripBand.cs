@@ -61,13 +61,14 @@ public sealed class StripBand : IDisposable
     public static int GapAt(int left, int top) => GapOn(MonitorFromPoint(new(left, top), 2 /* nearest */));
 
     // Returns where this app's strip can stand without covering any other strip on that monitor: the wanted place, or the
-    // free place closest to it. Unlike the other two apps, World does not announce its own strip. They can each avoid only
+    // free place closest to it, or for a centered strip the middle of the free space. Unlike the other two apps, World does not announce its own strip. They can each avoid only
     // one other strip, so they keep arranging themselves as before, and World, the third one, fits into what is left.
-    public int MakeRoom(int left, int top, int width)
+    public int MakeRoom(int left, int top, int width, bool centered)
     {
         if (_window.IsDisposed || width == 0) return left;
         IntPtr monitor = MonitorFromPoint(new(left, top), 2 /* nearest */);
-        return Placement.Free(left, width, OtherStrips(monitor), InfoOf(monitor).Free, GapOn(monitor));
+        var (others, free, gap) = (OtherStrips(monitor), InfoOf(monitor).Free, GapOn(monitor));
+        return centered ? Placement.Centered(width, others, free, gap) : Placement.Free(left, width, others, free, gap);
     }
 
     // The width of the widest free place for a strip on the monitor at this point, in pixels.

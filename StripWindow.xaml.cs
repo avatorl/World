@@ -171,7 +171,7 @@ public partial class StripWindow : Window
         int wanted = Settings.Current.StripCentered ? Placement.Middle(now.Width, area) : left;
         var (x, y) = Placement.Strip(wanted, area.Top, now.Width, [area], StripBand.GapAt(left, top));
         // The saved place stays the goal, so the strip returns to it when the other one no longer needs the room.
-        if (Band != null) x = Band.MakeRoom(x, y, IsVisible ? now.Width : 0);
+        if (Band != null) x = Band.MakeRoom(x, y, IsVisible ? now.Width : 0, Settings.Current.StripCentered);
         if ((now.Left, now.Top) != (x, y)) Desktop.Move(this, new(x, y, x, y), keepSize: true);
     }
 }

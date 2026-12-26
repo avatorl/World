@@ -67,6 +67,14 @@ public static class Placement
     // Returns the left edge that puts a strip exactly in the middle of the monitor.
     public static int Middle(int width, Area monitor) => monitor.Left + (monitor.Width - width) / 2;
 
+    // Returns the left edge for a strip that belongs in the middle: exactly there if no other strip is in the way, and
+    // otherwise in the middle of the widest free stretch, so that the space on both sides is equal.
+    public static int Centered(int width, IReadOnlyList<(int Left, int Width)> others, Area monitor, int gap)
+    {
+        int middle = Middle(width, monitor);
+        return Free(middle, width, others, monitor, gap) == middle ? middle : MiddleOfWidestGap(width, others, monitor, gap);
+    }
+
     // Returns the left edge that puts a strip in the middle of the widest free stretch.
     public static int MiddleOfWidestGap(int width, IReadOnlyList<(int Left, int Width)> others, Area monitor, int gap)
     {

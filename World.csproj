@@ -14,7 +14,7 @@
     <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
     <TieredPGO>false</TieredPGO>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
-    <DefaultItemExcludes>$(DefaultItemExcludes);Tests/**;_BACKUP/**;my-news-feed/**</DefaultItemExcludes>
+    <DefaultItemExcludes>$(DefaultItemExcludes);Tests/**;_BACKUP/**;publish/**;my-news-feed/**</DefaultItemExcludes>
   </PropertyGroup>
   <ItemGroup>
     <!-- Microsoft's Edge-based browser control, needed to show the weather chart and the news. Windows 11 already has the browser itself;

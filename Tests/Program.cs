@@ -40,6 +40,9 @@ Check("sun on the other side of the world", Forecast.SunIsUp(noon, -40, 175), fa
 Check("middle of the screen", Placement.Middle(602, screen), 2579);
 Check("in the middle and free", Placement.Free(2579, 602, two, screen, 5), 2579);
 Check("pushed aside from the middle", Placement.Free(2579, 602, [(3150, 685), (1925, 576)], screen, 5), 3150 - 5 - 602);
+Check("centered and free", Placement.Centered(602, two, screen, 5), 2579);
+Check("middle taken: equal space on both sides", Placement.Centered(378, [(3001, 834), (1925, 579)], screen, 5), (2504 + 3001 - 378) / 2);
+Check("middle taken, nothing on the left", Placement.Centered(602, [(3001, 834)], screen, 5), (1920 + 3001 - 602) / 2);
 Check("widest gap", Placement.WidestGap(two, screen), (2501, 3234));
 
 // The nightly refresh at three o'clock.
