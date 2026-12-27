@@ -152,9 +152,11 @@ public partial class StripWindow : Window
     // own "SizeChanged" comes too early: the old width would be used, and a growing strip would stick out of the screen.
     private IntPtr FollowSize(IntPtr window, int message, IntPtr wParam, IntPtr lParam, ref bool handled)
     {
-        const int resized = 0x0005;
+        const int moved = 0x0003, resized = 0x0005;
+        // Something else can move the strip too: Windows pushes windows out of the band while monitors disconnect and
+        // return, for example after standby. Such a move is undone. The strip's own moves end here without a change.
         // Moved right after this message, because Windows is still busy with the window.
-        if (message == resized) Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Send, StayInPlace);
+        if (message is moved or resized) Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Send, StayInPlace);
         return IntPtr.Zero;
     }
 

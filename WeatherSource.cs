@@ -20,8 +20,10 @@ public interface IWeatherSource
     // The shape of the chart, width divided by height. The window always keeps it.
     double ChartShape => 520.0 / 630;
 
-    // Whether the page can also show itself uncropped when "#full" is added to its address (the button "Whole page").
-    bool HasWholePage => false;
+    // Whether the page can also show a weather map when "#map" is added to its address, and an overview of the coming hours
+    // and days with "#forecast". Each gets a button in the title bar, next to "Graphs", which stands for "#chart".
+    bool HasMap => false;
+    bool HasForecastPage => false;
 }
 
 public static partial class WeatherSource

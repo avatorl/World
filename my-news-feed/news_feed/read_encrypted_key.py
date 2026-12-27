@@ -33,10 +33,20 @@ def _decrypt(encrypted: bytes) -> bytes:
         kernel32.LocalFree(result.data)
 
 
+def _path(app: str, key: str) -> str:
+    """Where the encrypted key belongs."""
+    return os.path.join(os.environ["LOCALAPPDATA"], app, f"{key}.key.xml")
+
+
+def key_is_saved(app: str, key: str) -> bool:
+    """Tells whether there is a file with this key. It isn't opened."""
+    return os.path.exists(_path(app, key))
+
+
 def read_key(app: str, key: str) -> str:
     """Returns the saved key, or raises RuntimeError with a plain explanation."""
-    path = os.path.join(os.environ["LOCALAPPDATA"], app, f"{key}.key.xml")
-    if not os.path.exists(path):
+    path = _path(app, key)
+    if not key_is_saved(app, key):
         raise RuntimeError(
             f"No saved '{key}' key was found for {app}. The README in the my-news-feed folder says how to save it."
         )

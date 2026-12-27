@@ -32,11 +32,12 @@ from news_feed.ai import (
     learn_interests,
     take_problem,
 )
-from news_feed.ai_model import LEARNING_SERVICES, SERVICES, Service, chosen_learning_service, chosen_service, remembered_model
+from news_feed.ai_model import APP, LEARNING_SERVICES, SERVICES, Service, chosen_learning_service, chosen_service, remembered_model
 from news_feed.models import NewsArticle
 from news_feed.database import load_document, save_document
 from news_feed.feed_spec import NewsFeedSpec
 from news_feed.news_feeds import ADD_ONS, EXTRA_PAGES, NEWS_FEEDS, find_spec, tab_groups
+from news_feed.read_encrypted_key import key_is_saved
 from news_feed.text_utils import format_local_timestamp, normalize_scraped_text
 
 logger = logging.getLogger(__name__)
@@ -971,10 +972,14 @@ def api_refresh_log() -> JSONResponse:
     return JSONResponse(list(reversed(_REFRESH_LOG)))
 
 
-def _service_choices(services: dict[str, Service]) -> list[dict[str, str]]:
+def _service_choices(services: dict[str, Service]) -> list[dict[str, str | bool]]:
     """Describe the AI services of one job for a list to choose from."""
     return [
-        {"key": s.key, "label": f"{s.label} ({s.company})", "model": remembered_model(s)} for s in services.values()
+        {
+            "key": s.key, "label": f"{s.label} ({s.company})", "model": remembered_model(s),
+            "company": s.company, "key_saved": key_is_saved(APP, s.key),
+        }
+        for s in services.values()
     ]
 
 

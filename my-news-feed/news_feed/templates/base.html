@@ -46,9 +46,9 @@
 
     <!-- Help modal -->
     <div class="help-overlay" id="help-overlay" hidden>
-        <div class="help-modal" style="max-width:520px">
-            <h2 style="font-size:1rem;margin-bottom:10px">⌨️ Keyboard shortcuts</h2>
-            <div style="display:grid;grid-template-columns:1fr 1fr;gap:0 18px;font-size:0.78rem">
+        <div class="help-modal keys-modal">
+            <h2>⌨️ Keyboard shortcuts</h2>
+            <div class="keys-columns">
                 <table class="help-keys">
                     {% for site in tab_sites[:9] %}
                     <tr><td><kbd>{{ loop.index }}</kbd></td><td>{{ site.label }}</td></tr>
@@ -67,8 +67,8 @@
                     <tr><td><kbd>Esc</kbd></td><td>Close modal</td></tr>
                 </table>
             </div>
-            <div style="margin-top:12px;font-size:0.76rem;color:var(--dim);display:flex;align-items:center;gap:6px">
-                <span style="display:inline-block;width:3px;height:14px;background:#eab308;border-radius:2px"></span>
+            <div class="keys-note">
+                <span></span>
                 Yellow line = AI-generated summary
             </div>
             <button class="close-btn" id="help-close">Close</button>
@@ -80,15 +80,14 @@
         <div class="help-modal gs-modal">
             <h2 class="gs-title">⚙ Global Settings</h2>
             <div class="gs-field">
-                <label for="gs-model" class="gs-label">AI that sorts the news (always its newest model)</label>
-                <select id="gs-model" class="gs-input"></select>
+                <label for="gs-model" class="gs-label">AI that summarises and ranks the news (always its newest model)</label>
+                <select id="gs-model" class="gs-input" aria-describedby="gs-model-key"></select>
+                <div class="gs-info" id="gs-model-key"></div>
             </div>
             <div class="gs-field">
                 <label for="gs-learning" class="gs-label">AI that learns from your + and − (always its newest model)</label>
-                <select id="gs-learning" class="gs-input"></select>
-            </div>
-            <div class="gs-info">
-                <strong>API key:</strong> encrypted in <code class="gs-code">%LOCALAPPDATA%\world-news-feed</code>, file <code class="gs-code" id="gs-key">anthropic.key.xml</code>
+                <select id="gs-learning" class="gs-input" aria-describedby="gs-learning-key"></select>
+                <div class="gs-info" id="gs-learning-key"></div>
             </div>
             <div class="gs-field">
                 <label class="gs-label">Enabled feeds</label>
@@ -167,9 +166,23 @@
             list.replaceChildren(...services.map(s => new Option(s.model ? `${s.label}, now ${s.model}` : s.label, s.key)));
             list.value = chosen;
         };
-        // Names the key files that the two chosen services need: one if both are the same.
-        const showKeyFiles = () => {
-            document.getElementById('gs-key').textContent = [...new Set([gsModel.value, gsLearning.value])].map(k => `${k}.key.xml`).join(', ');
+        // Says under a list which key the chosen service needs, where it belongs, and whether it is there.
+        const showKey = (list, services) => {
+            const service = services.find(s => s.key === list.value), note = document.getElementById(`${list.id}-key`);
+            if (!service) { note.replaceChildren(); return; }
+            // Both jobs can use one key. Then the second list only refers to the first.
+            if (list === gsLearning && gsModel.value === gsLearning.value) {
+                note.classList.remove('gs-key-missing');
+                note.replaceChildren(`Uses the same ${service.company} API key as above.`);
+                return;
+            }
+            const file = document.createElement('code');
+            file.className = 'gs-code';
+            file.textContent = `%LOCALAPPDATA%\\world-news-feed\\${service.key}.key.xml`;
+            note.classList.toggle('gs-key-missing', !service.key_saved);
+            note.replaceChildren(...(service.key_saved
+                ? [`✓ ${service.company} API key is saved, encrypted, in `, file]
+                : [`${service.company} API key is missing. It belongs, encrypted, in `, file, '. "The AI" in my-news-feed\\README.md says how to save it.']));
         };
 
         async function openGlobalSettings() {
@@ -179,7 +192,10 @@
                     const data = await res.json();
                     fillServices(gsModel, data.ai_services, data.ai_service);
                     fillServices(gsLearning, data.learning_services, data.learning_service);
-                    showKeyFiles();
+                    // Each choice can change both notes.
+                    const showKeys = () => { showKey(gsModel, data.ai_services); showKey(gsLearning, data.learning_services); };
+                    showKeys();
+                    gsModel.onchange = gsLearning.onchange = showKeys;
                     const disabled = data.disabled_feeds || [];
                     document.querySelectorAll('#gs-feeds input[data-feed]').forEach(cb => {
                         cb.checked = !disabled.includes(cb.dataset.feed);
@@ -188,7 +204,6 @@
             } catch {}
             gsOverlay.hidden = false;
         }
-        [gsModel, gsLearning].forEach(list => list.addEventListener('change', showKeyFiles));
         gsBtn.addEventListener('click', openGlobalSettings);
         gsCancel.addEventListener('click', () => { gsOverlay.hidden = true; });
         gsOverlay.addEventListener('click', e => { if (e.target === gsOverlay) gsOverlay.hidden = true; });

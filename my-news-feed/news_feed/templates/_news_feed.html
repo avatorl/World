@@ -138,12 +138,12 @@
                     <button type="button" class="read-more-btn" id="settings-previous" title="Shows the text from before this change. Choose Save to keep it.">put back the former text</button></p>
                 {% endif %}
                 <div style="margin-top:12px">
-                    <label for="settings-threshold" style="font-weight:600;font-size:0.76rem">Relevance threshold</label>
+                    <label for="settings-threshold">Relevance threshold</label>
                     <p class="settings-help" style="margin-top:2px">Posts scoring below this value are treated as non-relevant (0.0 = show all, 1.0 = only perfect matches).</p>
                     <input type="number" id="settings-threshold" class="settings-number-input" min="0" max="1" step="0.05" value="{{ relevance_threshold }}">
                 </div>
                 <div style="margin-top:12px">
-                    <label for="settings-retention" style="font-weight:600;font-size:0.76rem">Retention period</label>
+                    <label for="settings-retention">Retention period</label>
                     <p class="settings-help" style="margin-top:2px">Number of days to keep posts. Older posts are removed, and refreshes skip them.</p>
                     <input type="number" id="settings-retention" class="settings-number-input" min="1" step="1" value="{{ retention_days }}">
                 </div>

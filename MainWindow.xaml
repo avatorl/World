@@ -79,22 +79,6 @@
             <!-- Title bar. Dragging it moves the window; clicking it collapses the window to the strip. -->
             <DockPanel DockPanel.Dock="Top" Height="42">
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="0,0,6,0">
-                    <ToggleButton x:Name="FullPage" Content="Whole page" Click="FullPageClicked" VerticalAlignment="Center" Margin="0,0,6,0"
-                                  Foreground="{DynamicResource Text}" FontSize="{DynamicResource SizeSmall}" WindowChrome.IsHitTestVisibleInChrome="True"
-                                  ToolTip="Show the whole page that the chart comes from, for example to answer its cookie question">
-                        <ToggleButton.Template>
-                            <ControlTemplate TargetType="ToggleButton">
-                                <Border x:Name="Back" Background="Transparent" CornerRadius="5" Padding="8,4">
-                                    <ContentPresenter />
-                                </Border>
-                                <ControlTemplate.Triggers>
-                                    <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Back" Property="Background" Value="{DynamicResource Hover}" /></Trigger>
-                                    <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Back" Property="Background" Value="{DynamicResource Hover}" /></Trigger>
-                                    <Trigger Property="IsChecked" Value="True"><Setter TargetName="Back" Property="Background" Value="{DynamicResource Accent}" /></Trigger>
-                                </ControlTemplate.Triggers>
-                            </ControlTemplate>
-                        </ToggleButton.Template>
-                    </ToggleButton>
                     <Button Style="{StaticResource BarButton}" Content="&#xE72C;" ToolTip="Reload (F5)" AutomationProperties.Name="Reload" Click="ReloadClicked" />
                     <Button Style="{StaticResource BarButton}" Content="&#xE713;" ToolTip="Settings" AutomationProperties.Name="Settings" Click="SettingsClicked" />
                     <Button Style="{StaticResource BarButton}" Content="&#xE70E;" ToolTip="Collapse to a strip (Esc)" AutomationProperties.Name="Collapse to strip" Click="CollapseClicked" />
@@ -102,7 +86,20 @@
                 </StackPanel>
                 <!-- A cloud for the weather, a newspaper for the news. -->
                 <TextBlock x:Name="ViewIcon" Text="&#xE753;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="{DynamicResource SizeTitle}" VerticalAlignment="Center" Margin="16,0,0,0" />
-                <TextBlock x:Name="ViewTitle" Text="World" FontWeight="SemiBold" Margin="10,0,8,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                <!-- The title, and next to it what the weather window shows. In a narrow window the title is shortened, not the buttons. -->
+                <DockPanel HorizontalAlignment="Left">
+                    <!-- Only there if the weather source has more to show than the chart. -->
+                    <StackPanel x:Name="PageChoice" DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="8,0,6,0"
+                                Visibility="Collapsed" WindowChrome.IsHitTestVisibleInChrome="True">
+                        <RadioButton x:Name="ShowGraphs" Style="{StaticResource Choice}" GroupName="WeatherPage" Content="Graphs" IsChecked="True" Margin="0,0,2,0"
+                                     FontSize="{DynamicResource SizeSmall}" Click="PageChosen" ToolTip="Show the forecast as graphs" />
+                        <RadioButton x:Name="ShowMap" Style="{StaticResource Choice}" GroupName="WeatherPage" Content="Map" Margin="0,0,2,0"
+                                     FontSize="{DynamicResource SizeSmall}" Click="PageChosen" ToolTip="Show the weather map" />
+                        <RadioButton x:Name="ShowForecast" Style="{StaticResource Choice}" GroupName="WeatherPage" Content="Forecast" Margin="0"
+                                     FontSize="{DynamicResource SizeSmall}" Click="PageChosen" ToolTip="Show the weather now and in the coming hours and days" />
+                    </StackPanel>
+                    <TextBlock x:Name="ViewTitle" Text="World" FontWeight="SemiBold" Margin="10,0,8,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                </DockPanel>
             </DockPanel>
             <Border DockPanel.Dock="Top" Height="1" Background="{DynamicResource Line}" />
 
@@ -147,10 +144,10 @@
 
             <!-- Bottom line: a message, only when there is one. -->
             <TextBlock x:Name="Message" Style="{StaticResource Note}" DockPanel.Dock="Bottom" Margin="18,6,18,8" FontSize="{DynamicResource SizeSmall}" />
-            <!-- The chart or the news. The browser is placed into the border by the code; the text shows while there is nothing to see. -->
+            <!-- The chart or the news. The browser is placed into the grid by the code; the text shows while there is nothing to see. -->
             <DockPanel Margin="6,0,6,6">
                 <TextBlock x:Name="Status" Style="{StaticResource Note}" DockPanel.Dock="Top" Margin="12,8,12,8" TextAlignment="Center" />
-                <Border x:Name="Browser" />
+                <Grid x:Name="Browser" />
             </DockPanel>
         </DockPanel>
     </Grid>

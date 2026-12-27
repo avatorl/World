@@ -111,3 +111,59 @@ body { font-family: "Segoe UI Variable Text", "Segoe UI", sans-serif; }
 .hero .btn { height: 36px; font-size: var(--header); }
 .hero .btn.icon-btn { width: 36px; min-width: 36px; font-size: 20px; }
 .filters .chip { font-size: 15px; }
+
+/* The window with the global settings. Every site's name stays in one row: there are two columns if both fit, otherwise
+   one. In a low window, the content scrolls. */
+:root { --settings: 19px; }
+.gs-modal { box-sizing: border-box; width: 94%; max-width: 780px; max-height: 94vh; overflow-y: auto; padding: 24px 30px; }
+.gs-modal .gs-title { margin-bottom: 18px; font-size: 26px; }
+.gs-field { margin-bottom: 20px; }
+.gs-info { margin: 7px 0 0; line-height: 1.6; }
+.gs-key-missing { color: var(--star); }
+.gs-info .gs-code { display: inline-block; max-width: 100%; box-sizing: border-box; overflow-wrap: anywhere; }
+.gs-label { margin-bottom: 7px; font-size: var(--settings); color: var(--text); text-transform: none; letter-spacing: 0; }
+.gs-input { padding: 8px 10px; font-size: var(--settings); }
+.gs-info, .gs-code { font-size: calc(var(--settings) - 2px); }
+.gs-feeds-grid { grid-template-columns: repeat(auto-fit, minmax(min(330px, 100%), 1fr)); gap: 4px 20px; }
+.gs-feed-row { gap: 10px; padding: 4px 0; font-size: var(--settings); white-space: nowrap; }
+.gs-feed-row input { flex: none; width: 20px; height: 20px; margin: 0; accent-color: #3b82c4; }
+.gs-actions { gap: 10px; margin-top: 22px; }
+.gs-actions .close-btn, .gs-actions .gs-save-btn { width: auto; min-width: 120px; height: 42px; margin: 0; padding: 0 20px; justify-content: center; font-family: inherit; font-size: var(--settings); }
+
+/* The settings of one site (the gear beside its heading): the same text size as the global settings. In a low window,
+   the content scrolls. */
+.settings-dialog { box-sizing: border-box; width: 94vw; max-width: 900px; max-height: 94vh; overflow-y: auto; padding: 24px 30px; }
+.settings-dialog h3 { margin-bottom: 14px; font-size: 26px; }
+.settings-dialog label { font-size: var(--settings); font-weight: 600; }
+.settings-help { font-size: calc(var(--settings) - 2px); line-height: 1.55; }
+.settings-dialog textarea, .settings-textarea, .settings-number-input { font-size: var(--settings); line-height: 1.5; }
+.settings-dialog textarea, .settings-textarea { padding: 10px 12px; }
+.settings-number-input { width: 110px; padding: 6px 10px; }
+.settings-dialog .settings-recat { font-size: calc(var(--settings) - 2px); font-weight: 400; gap: 10px; }
+.settings-recat input { width: 20px; height: 20px; margin: 0; accent-color: #3b82c4; }
+.settings-actions { flex-wrap: wrap; margin-top: 18px; }
+.settings-buttons { gap: 10px; margin-left: auto; }
+.settings-buttons .btn { justify-content: center; min-width: 120px; height: 42px; padding: 0 20px; font-family: inherit; font-size: var(--settings); }
+.settings-dialog .read-more-btn { font-size: inherit; }
+
+/* The list of keyboard shortcuts: the same text size as the settings. Two columns if both fit, otherwise one. */
+.keys-modal { box-sizing: border-box; width: 94%; max-width: 780px; max-height: 94vh; overflow-y: auto; padding: 24px 30px; }
+.keys-modal h2 { margin-bottom: 16px; font-size: 26px; }
+.keys-columns { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr)); gap: 0 28px; align-items: start; font-size: var(--settings); }
+.keys-modal .help-keys { font-size: inherit; }
+.keys-modal .help-keys td { padding: 5px 10px 5px 0; }
+.keys-modal .help-keys td:first-child { width: 1%; padding-right: 18px; white-space: nowrap; }
+.keys-modal .help-keys kbd { font-size: calc(var(--settings) - 2px); }
+.keys-note { display: flex; align-items: center; gap: 8px; margin-top: 16px; font-size: calc(var(--settings) - 2px); color: var(--dim); }
+.keys-note span { display: inline-block; width: 3px; height: 20px; background: var(--star); border-radius: 2px; }
+.keys-modal .close-btn { height: 42px; margin-top: 18px; font-family: inherit; font-size: var(--settings); }
+
+/* The refresh log. To make its text larger or smaller, change only this number. */
+:root { --log: 19px; }
+.log-entry-date, .log-err-icon, .log-err-name { font-size: var(--log); }
+.log-entry-dur, .log-err-msg, .log-ok-chip, .log-ai-usage, .log-running-body, .log-empty-state { font-size: calc(var(--log) - 2px); }
+.log-pill { padding: 3px 12px; font-size: calc(var(--log) - 3px); }
+.log-ok-grid { gap: 8px; }
+.log-ok-chip { gap: 6px; padding: 5px 13px; border-radius: 16px; }
+.log-ai-usage { flex-wrap: wrap; }
+.log-running-spinner { width: 18px; height: 18px; }

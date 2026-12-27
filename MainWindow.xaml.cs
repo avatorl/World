@@ -1,5 +1,6 @@
 // The window with the weather chart or the news. Both are web pages in Microsoft's Edge browser control: the chart from
-// the connected weather source and the news from the feed's own server on this PC. The browser runs only while the window is open.
+// the connected weather source and the news from the feed's own server on this PC. The browser runs only while the window is open;
+// the weather stays loaded after that, so that it can be opened again at once, as long as the PC has enough free memory.
 // The window also holds the settings.
 using System.ComponentModel;
 using System.IO;
@@ -9,6 +10,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
+using System.Windows.Threading;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.Wpf;
 using World.Core;
@@ -31,6 +33,23 @@ public partial class MainWindow : Window
     public View View { get; private set; } = View.Weather;
     // The browser showing the page; there is none while the window is hidden.
     private WebView2? _browser;
+    // Whether that page has been loaded without a problem.
+    private bool _loaded;
+    // The browser with the weather after the window was closed. It ends if the PC has less free memory than this, or if its
+    // processor is busier than this. Both in percent.
+    private const int LeastFreeMemory = 25, MostProcessorLoad = 75;
+    private WebView2? _kept;
+    // Every five minutes both are read four times, 15 seconds apart. The middle of the four values counts, so that a short
+    // peak doesn't end the browser.
+    private static readonly TimeSpan BetweenReadings = TimeSpan.FromSeconds(15), BeforeReadings = TimeSpan.FromMinutes(5) - 4 * BetweenReadings;
+    private readonly DispatcherTimer _checkPc = new();
+    private readonly List<int> _freeMemory = [], _processorLoad = [];
+    // How long the processor had been working when it was last looked at; empty before the first reading.
+    private ProcessorTimes? _processorBefore;
+    // The forecast that was the newest when the weather page was loaded. If there is another one now, the page is outdated.
+    private Forecast? _pageForecast;
+    // The window outside the screens in which the page is refreshed; there is one only during that time.
+    private Window? _backstage;
 
     // Prepares the window: the settings panel and the reactions to messages from Windows.
     public MainWindow()
@@ -41,6 +60,8 @@ public partial class MainWindow : Window
         VersionText.Text = AppInfo.VersionText;
         // Press the choice button that matches the saved setting.
         foreach (RadioButton b in ThemeChoices.Children) b.IsChecked = (string)b.Tag == Settings.Current.Theme.ToString();
+        _checkPc.Tick += (_, _) => CheckPc();
+        App.Feed.Changed += RefreshKept;
         SourceInitialized += (_, _) =>
         {
             var source = HwndSource.FromHwnd(new WindowInteropHelper(this).Handle)!;
@@ -54,7 +75,8 @@ public partial class MainWindow : Window
         IsVisibleChanged += (_, _) =>
         {
             if (IsVisible) { OpenPage(); return; }
-            ClosePage();
+            if (View == View.Weather && _loaded) KeepPage();
+            else ClosePage();
             // The news always opens with the first site.
             _newsPage = "/start";
             _news.RestartIfDue();
@@ -71,6 +93,7 @@ public partial class MainWindow : Window
     {
         if (_browser != null) return;
         bool news = View == View.News;
+        if (!news && TakeKept()) return;
         string? chart = WeatherSource.Current?.ChartPage;
         // Without a chart to show, the window only says why.
         if (!news && chart == null)
@@ -79,7 +102,8 @@ public partial class MainWindow : Window
             return;
         }
         var browser = _browser = new WebView2();
-        Browser.Child = browser;
+        Browser.Children.Add(browser);
+        _loaded = false;
         Status.Text = LoadingText;
         try
         {
@@ -100,7 +124,9 @@ public partial class MainWindow : Window
             };
             core.NavigationCompleted += (_, e) =>
             {
-                if (browser == _browser) Status.Text = e.IsSuccess ? "" : news ? "The news page could not be loaded. Press F5 or the reload button."
+                if (browser != _browser) return;
+                _loaded = e.IsSuccess;
+                Status.Text = e.IsSuccess ? "" : news ? "The news page could not be loaded. Press F5 or the reload button."
                     : "The chart could not be loaded. Check the internet connection and press F5 or the reload button.";
             };
             // The browser takes the keyboard, so Esc and F5 are passed on from here.
@@ -126,7 +152,8 @@ public partial class MainWindow : Window
             {
                 // A file of the app's own, or a page on the internet.
                 string address = chart!.StartsWith("https://", StringComparison.OrdinalIgnoreCase) ? chart : $"https://{LocalHost}/{chart}";
-                core.Navigate(address + (FullPage.IsChecked == true ? "#full" : ""));
+                _pageForecast = App.Feed.Latest;
+                core.Navigate(address + ChosenPage);
             }
         }
         // The news server explains by itself what is wrong.
@@ -158,6 +185,7 @@ public partial class MainWindow : Window
     // The user switched the chart between light and dark: draw it again if it is open.
     public void ChartColoursChanged()
     {
+        DropKept();
         if (View != View.Weather || _browser is not { CoreWebView2: not null } browser) return;
         SetPageColours(browser);
         Reload();
@@ -168,8 +196,130 @@ public partial class MainWindow : Window
     {
         var browser = _browser;
         _browser = null;
-        Browser.Child = null;
-        browser?.Dispose();
+        _loaded = false;
+        End(browser);
+    }
+
+    private void End(WebView2? browser)
+    {
+        if (browser == null) return;
+        Browser.Children.Remove(browser);
+        browser.Dispose();
+    }
+
+    // Puts the browser with the weather aside when the window closes.
+    private void KeepPage()
+    {
+        DropKept();
+        _kept = _browser;
+        _browser = null;
+        // The news may be shown meanwhile. While collapsed, the weather keeps its size.
+        _kept!.Visibility = Visibility.Collapsed;
+        StartCheck();
+        RefreshKept();
+    }
+
+    // Begins a new round of readings. The first one comes after about four minutes.
+    private void StartCheck()
+    {
+        _freeMemory.Clear();
+        _processorLoad.Clear();
+        _processorBefore = null;
+        _checkPc.Interval = BeforeReadings;
+        _checkPc.Start();
+    }
+
+    // Reads how busy the PC is. After the fourth reading, it decides whether the weather may stay loaded.
+    private void CheckPc()
+    {
+        _checkPc.Interval = BetweenReadings;
+        // The load is the average since the last look, so the first look only starts the measurement.
+        var (before, now) = (_processorBefore, Desktop.ProcessorTimes());
+        _processorBefore = now;
+        if (before is not { } earlier) return;
+        _freeMemory.Add(Desktop.FreeMemory());
+        _processorLoad.Add(now.LoadSince(earlier));
+        if (_freeMemory.Count < 4) return;
+        if (Median(_freeMemory) < LeastFreeMemory || Median(_processorLoad) > MostProcessorLoad) { DropKept(); return; }
+        StartCheck();
+        // The strip normally asks for new forecasts, but it may be hidden too. At most one question an hour is sent.
+        App.Feed.UpdateIfDue();
+
+        // The median of four values lies halfway between the two in the middle.
+        static double Median(List<int> four) => four.Order().Skip(1).Take(2).Average();
+    }
+    // Loads the weather that was put aside again if a newer forecast has come out, so that it is up to date when it is opened.
+    // An open window is left alone, because the user may just be looking at something.
+    private async void RefreshKept()
+    {
+        if (_kept is not { } browser || _backstage != null || ReferenceEquals(_pageForecast, App.Feed.Latest)) return;
+        _pageForecast = App.Feed.Latest;
+        try
+        {
+            // The browser loads a hidden page but doesn't draw it, so opening it would still take seconds. So the page is
+            // shown for half a minute in a window of its own, far outside the screens, that never takes the keyboard.
+            var stage = _backstage = new Window
+            {
+                Title = "World (refreshing the weather)", WindowStyle = WindowStyle.ToolWindow, ResizeMode = ResizeMode.NoResize,
+                ShowInTaskbar = false, ShowActivated = false, WindowStartupLocation = WindowStartupLocation.Manual,
+                Left = -30000, Top = -30000, Width = Math.Max(ActualWidth, MinWidth), Height = Math.Max(ActualHeight, MinHeight),
+            };
+            Browser.Children.Remove(browser);
+            stage.Content = browser;
+            browser.Visibility = Visibility.Visible;
+            stage.Show();
+            browser.CoreWebView2.Reload();
+            // Long enough for the chosen view and, after it, the other two.
+            await Task.Delay(TimeSpan.FromSeconds(30));
+            // It may have been opened, or ended, meanwhile.
+            if (_backstage != stage) return;
+            LeaveBackstage();
+            browser.Visibility = Visibility.Collapsed;
+        }
+        // The browser has crashed. A new one is started when the weather is opened.
+        catch (Exception e) when (e is InvalidOperationException or COMException or NullReferenceException) { DropKept(); }
+        // Another forecast may have come out during the half minute.
+        RefreshKept();
+    }
+
+    // Brings the browser back from the window outside the screens, if it is there, and closes that window.
+    private void LeaveBackstage()
+    {
+        if (_backstage is not { } stage) return;
+        _backstage = null;
+        var browser = (WebView2?)stage.Content;
+        stage.Content = null;
+        if (browser != null) Browser.Children.Add(browser);
+        stage.Close();
+    }
+    // Shows the weather that was put aside. False if there is none.
+    private bool TakeKept()
+    {
+        _checkPc.Stop();
+        LeaveBackstage();
+        if (_kept is not { } browser) return false;
+        _kept = null;
+        // The browser may have crashed meanwhile; then a new one is started.
+        try { SetPageColours(browser); }
+        catch (Exception e) when (e is InvalidOperationException or COMException or NullReferenceException)
+        {
+            End(browser);
+            return false;
+        }
+        _browser = browser;
+        _loaded = true;
+        browser.Visibility = Visibility.Visible;
+        Status.Text = "";
+        return true;
+    }
+
+    // Ends the browser that was put aside, which frees its memory.
+    private void DropKept()
+    {
+        _checkPc.Stop();
+        LeaveBackstage();
+        End(_kept);
+        _kept = null;
     }
 
     // Loads the page again, to get the newest forecast or news.
@@ -177,6 +327,8 @@ public partial class MainWindow : Window
     {
         // Without its server, reloading the news page would only show an error, so start both again.
         if (_browser?.CoreWebView2 is not { } core || (View == View.News && !_news.IsRunning)) { ClosePage(); OpenPage(); return; }
+        _loaded = false;
+        if (View == View.Weather) _pageForecast = App.Feed.Latest;
         Status.Text = LoadingText;
         core.Reload();
     }
@@ -241,7 +393,10 @@ public partial class MainWindow : Window
         bool news = view == View.News;
         ViewIcon.Text = news ? "\uE8A1" : "\uE753";
         ViewTitle.Text = news ? "News" : "Weather";
-        FullPage.Visibility = !news && WeatherSource.Current is { HasWholePage: true } ? Visibility.Visible : Visibility.Collapsed;
+        bool map = WeatherSource.Current?.HasMap == true, forecast = WeatherSource.Current?.HasForecastPage == true;
+        PageChoice.Visibility = !news && (map || forecast) ? Visibility.Visible : Visibility.Collapsed;
+        ShowMap.Visibility = map ? Visibility.Visible : Visibility.Collapsed;
+        ShowForecast.Visibility = forecast ? Visibility.Visible : Visibility.Collapsed;
         // The first time, the news appears in the middle of the monitor on which the strip is.
         if (news && Saved == null)
         {
@@ -339,13 +494,13 @@ public partial class MainWindow : Window
     private void CollapseClicked(object sender, RoutedEventArgs e) => App.Collapse();
     private void HideClicked(object sender, RoutedEventArgs e) => Conceal();
 
-    // Switches between the chart alone and the whole page it comes from.
-    private void FullPageClicked(object sender, RoutedEventArgs e)
-    {
-        string mode = FullPage.IsChecked == true ? "#full" : "#chart";
-        // ExecuteScriptAsync only changes the end of the local page's address; nothing is loaded again.
-        _ = _browser?.CoreWebView2?.ExecuteScriptAsync($"location.hash = '{mode}'");
-    }
+    // What the weather page should show, as the end of its address.
+    private string ChosenPage => ShowMap.IsChecked == true ? "#map" : ShowForecast.IsChecked == true ? "#forecast" : "#chart";
+
+    // Switches between the graphs, the map and the forecast.
+    private void PageChosen(object sender, RoutedEventArgs e) =>
+        // This only changes the end of the page's address; nothing that is open already is loaded again.
+        _ = _browser?.CoreWebView2?.ExecuteScriptAsync($"location.hash = '{ChosenPage}'");
 
     // The choice buttons carry the name of the setting's value in their Tag.
     private void ThemeChosen(object sender, RoutedEventArgs e) =>

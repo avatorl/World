@@ -26,13 +26,13 @@ A thin strip at the top of the screen with the date, the time and the weather: n
 - All news sites are refreshed at three o'clock at night, or after the next start if the PC was off. This needs World to be running.
 - The weather window always keeps the shape of the chart. Make it larger or smaller by dragging an edge.
 - **F5** or the reload button loads the newest forecast. In the news, it reloads the page; `r` collects new articles.
-- **Whole page**, if your weather source supports it, shows the full page that the chart comes from. Use it if a notice or cookie question covers the chart.
+- **Graphs**, **Map** and **Forecast** switch between the chart, a weather map, and the weather now and in the coming hours and days. Map and Forecast are there only if your weather source has them.
 - **Light chart** in the settings keeps the chart light while the rest of the app is dark.
 - The gear opens the settings: colours, text size, glass, start with Windows, always on top, the strip in the middle, and keeping space for the strip.
 
 The strip moves aside when the strips of ChromeMedia or Claude Session Monitor need the room, and then stands in the middle of the free space. If there is not enough room, it shows fewer hours.
 
-Each weather block shows an icon, the temperature and the chance of rain or snow (blue). Point at the strip for full sentences, the cloud cover, the weekday and the year. The strip checks for a newer forecast once an hour; the chart is loaded when its window opens.
+Each weather block shows an icon, the temperature and the chance of rain or snow (blue). Point at the strip for full sentences, the cloud cover, the weekday and the year. The strip checks for a newer forecast once an hour; the chart is loaded when its window opens. After you close the weather window, it stays loaded in the background, so it opens again at once, and it is refreshed when a new forecast comes out. This takes about 600 to 800 MB of memory. Every five minutes World checks how busy the PC is; if less than 25% of the memory is free or the processor is more than 75% busy, it unloads the closed window until you open it again.
 
 ## First start
 
@@ -103,7 +103,7 @@ public sealed class MyWeather : IWeatherSource
 
 - Put the file next to `World.csproj`, build with `dotnet build World.csproj -c Release`, and start `bin\Release\net10.0-windows\World.exe`. For the news, install the libraries in this folder too (step 4 above). Git ignores files with `.local.` in their name, so your source, your place and any key stay on your PC.
 - Temperatures are in °C; rain chance and clouds are in percent. Hours without data can be left out.
-- `ChartPage` can also be a page of your own in a folder named `page`, for example one that shows only part of a website. `ChartShape` sets the shape of the window.
+- `ChartPage` can also be a page of your own in a folder named `page`, for example one that shows only part of a website. `ChartShape` sets the shape of the window. If your page can also show a map when `#map` is added to its address, or an overview with `#forecast`, set `HasMap` or `HasForecastPage` to `true` to get the buttons for them.
 - `Forecast.SunIsUp` tells whether to use the icons for day or night.
 
 ## Good to know

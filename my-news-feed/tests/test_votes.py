@@ -91,7 +91,11 @@ class VoteTests(unittest.TestCase):
         with patch.object(ai, "make_client") as make, patch.object(ai, "_ask", return_value='{"changes": "", "profile": "New"}'):
             main._learn_from_votes(self.spec)
         self.assertEqual(make.call_args.args[0].label, "GPT Sol")
-        settings = self.client.get("/api/global-settings").json()
+        with patch("news_feed.main.key_is_saved", lambda app, key: key == "openai"):
+            settings = self.client.get("/api/global-settings").json()
+        # Each list says which company's key it needs and whether that key is saved.
+        for services in (settings["ai_services"], settings["learning_services"]):
+            self.assertEqual([(s["company"], s["key_saved"]) for s in services], [("Anthropic", False), ("OpenAI", True)])
         self.assertEqual((settings["ai_service"], settings["learning_service"]), ("anthropic", "openai"))
 
     def test_votes_outlive_their_articles(self) -> None:

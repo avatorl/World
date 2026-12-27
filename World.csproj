@@ -9,7 +9,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <!-- app.manifest contains the version too. Change both. -->
-    <Version>1.5.0</Version>
+    <Version>1.10.1</Version>
     <PathMap>$(MSBuildProjectDirectory)=World</PathMap>
     <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
     <TieredPGO>false</TieredPGO>

@@ -14,9 +14,9 @@
             {% set n_failed  = total - n_ok - n_partial %}
             <p class="meta-text">
                 {{ total }} run{{ 's' if total != 1 else '' }} recorded
-                · <span style="color:#15803d">{{ n_ok }} ok</span>
-                {% if n_partial %}· <span style="color:#c2410c">{{ n_partial }} partial</span>{% endif %}
-                {% if n_failed  %}· <span style="color:#dc2626">{{ n_failed }} failed</span>{% endif %}
+                · <span style="color:var(--ok)">{{ n_ok }} ok</span>
+                {% if n_partial %}· <span style="color:var(--star)">{{ n_partial }} partial</span>{% endif %}
+                {% if n_failed  %}· <span style="color:var(--bad)">{{ n_failed }} failed</span>{% endif %}
             </p>
             {% else %}
             <p class="meta-text">No refresh runs recorded yet</p>

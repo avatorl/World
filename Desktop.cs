@@ -8,6 +8,14 @@ using Forms = System.Windows.Forms;
 
 namespace World;
 
+// How long all processor cores together have been switched on, and how much of that they had nothing to do.
+public readonly record struct ProcessorTimes(long Total, long Idle)
+{
+    // How busy the processor was since an earlier moment, in percent.
+    public int LoadSince(ProcessorTimes earlier) =>
+        Total > earlier.Total ? (int)Math.Round(100 - 100.0 * (Idle - earlier.Idle) / (Total - earlier.Total)) : 0;
+}
+
 public static class Desktop
 {
     // The usable part of every monitor, without the taskbar.
@@ -41,6 +49,18 @@ public static class Desktop
         if (!keepSize && PlaceOf(window) != place) SetWindowPos(handle, IntPtr.Zero, place.Left, place.Top, place.Width, place.Height, how);
     }
 
+    // How much of the PC's memory is free, in percent. If Windows doesn't say, all of it counts as free.
+    public static int FreeMemory()
+    {
+        var answer = new MemoryStatus { Size = Marshal.SizeOf<MemoryStatus>() };
+        return GlobalMemoryStatusEx(ref answer) ? (int)(100 * answer.Free / answer.Total) : 100;
+    }
+
+    // The processor's working time until now. If Windows doesn't say, it counts as idle.
+    public static ProcessorTimes ProcessorTimes() =>
+        // Windows counts the idle time as part of the system's time.
+        GetSystemTimes(out long idle, out long system, out long programs) ? new(system + programs, idle) : default;
+
     // Windows' own number for the window. It is created first if the window has never been shown.
     private static IntPtr HandleOf(Window window) => new WindowInteropHelper(window).EnsureHandle();
 
@@ -54,6 +74,14 @@ public static class Desktop
         public int Size, Flags, State, MinimizedX, MinimizedY, MaximizedX, MaximizedY;
         public Area Normal;
     }
+    [StructLayout(LayoutKind.Sequential)]
+    private struct MemoryStatus
+    {
+        public int Size, UsedPercent;
+        public ulong Total, Free, PageTotal, PageFree, VirtualTotal, VirtualFree, Extended;
+    }
+    [DllImport("kernel32.dll")] private static extern bool GetSystemTimes(out long idle, out long system, out long programs);
+    [DllImport("kernel32.dll")] private static extern bool GlobalMemoryStatusEx(ref MemoryStatus status);
     [DllImport("user32.dll")] private static extern bool GetWindowRect(IntPtr window, out Area rect);
     [DllImport("user32.dll")] private static extern bool GetWindowPlacement(IntPtr window, ref WindowPlacement placement);
     [DllImport("user32.dll")] private static extern bool SetWindowPos(IntPtr window, IntPtr after, int x, int y, int width, int height, uint flags);
